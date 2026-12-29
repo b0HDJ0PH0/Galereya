@@ -1,0 +1,573 @@
+package com.comic.catalognj;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.os.*;
+import android.text.*;
+import android.view.*;
+import android.widget.*;
+import java.io.File;
+import java.lang.reflect.Method;
+import java.util.*;
+
+public class MainActivity extends Activity implements CatalogModals.Callbacks {
+    private ComicRepo repo;
+    private SwipeDeckView deck;
+    private List<ComicItem> allComics = new ArrayList<>(), filtered = new ArrayList<>();
+    private List<TagItem> allTags = new ArrayList<>();
+    private Set<String> selectedTags = new HashSet<>(), favSet = new HashSet<>(), todoSet = new HashSet<>();
+    private String curSort = "new", curTagType = "all", curTagSort = "pop", albumQuery = "", tagQuery = "";
+    private int curCols = 4, curSubCols = 3;
+    private boolean favOnly = false, todoOnly = false, isExternalView = false;
+
+    private EditText albumSearch, tagSearch;
+    private TextView countTv, clearAlbumBtn, clearTagBtn, sortBtn, colsBtn, tagTypeBtn, tagSortBtn;
+    private FrameLayout favFilterBtn, todoFilterBtn;
+    private UiKit.TablerIconView favIcon, todoIcon;
+    private CatalogModals.FlowLayout chipsBox, tagsBox;
+    private ScrollView tagsScroll, pathScroll;
+    private LinearLayout pathBox;
+    private GridView mainGrid;
+    private CatalogAdapter mainAdapter, activeSubAdapter;
+    private ComicItem activeSubGroup;
+    private List<ComicItem> activeSubChildren;
+    private ProgressDialog loaderDlg;
+    private AlbumScreen activeAlbum;
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        setTaskDescription(new ActivityManager.TaskDescription("ComicCatalog NJ", null, 0xFF141414));
+        if (Build.VERSION.SDK_INT >= 24) {
+            try { Method m = StrictMode.class.getMethod("disableDeathOnFileUriExposure"); m.invoke(null); } catch (Exception ignored) {}
+        }
+        if (Build.VERSION.SDK_INT >= 23) {
+            requestPermissions(new String[]{"android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE"}, 1);
+        }
+        ThemeManager.init(this);
+        repo = new ComicRepo(this);
+        ComicRepo.cleanDir(new File(getCacheDir(), "avif_tmp"));
+        SharedPreferences sp = getSharedPreferences("ComicPrefs", MODE_PRIVATE);
+        curCols = sp.getInt("nj_cols", 4);
+        curSubCols = sp.getInt("nj_sub_cols", 3);
+        curSort = sp.getString("nj_sort", "new");
+        favSet = repo.getStringSetPref("favorites_json");
+        todoSet = repo.getStringSetPref("todo_json");
+
+        deck = new SwipeDeckView(this);
+        deck.setBackground(ThemeManager.createPatternBg(this));
+        deck.setSwipeCheck(() -> activeAlbum == null || activeAlbum.canSwipeBack());
+        deck.setOnPopListener(() -> {
+            if (activeAlbum != null) {
+                if (isExternalView) { activeAlbum.cleanup(); finish(); overridePendingTransition(0, 0); return; }
+                if (activeAlbum.isReaderTop()) activeAlbum.onReaderPopped();
+                else { activeAlbum.cleanup(); activeAlbum = null; }
+            } else if (activeSubGroup != null && deck.getDepth() <= 1) {
+                activeSubGroup = null; activeSubChildren = null; activeSubAdapter = null;
+            }
+        });
+        deck.push(buildMainScreen(), false);
+        setContentView(deck);
+
+        List<ComicItem> cached = repo.loadCache();
+        if (!cached.isEmpty()) applyLoadedData(cached);
+        else startRescan();
+        handleExternalViewIntent();
+    }
+    private View buildMainScreen() {
+        final FrameLayout root = new FrameLayout(this) {
+            @Override public boolean dispatchTouchEvent(MotionEvent ev) {
+                if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    SwipeDeckView.lastTouchX = ev.getRawX();
+                    SwipeDeckView.lastTouchY = ev.getRawY();
+                }
+                return super.dispatchTouchEvent(ev);
+            }
+        };
+        final LinearLayout topPanel = new LinearLayout(this);
+        topPanel.setOrientation(LinearLayout.VERTICAL);
+        topPanel.setBackgroundColor(ThemeManager.get().panelBg);
+        int p8 = UiKit.dp(this, 8), p5 = UiKit.dp(this, 5);
+        topPanel.setPadding(p8, p8, p8, p8);
+
+        LinearLayout row1 = new LinearLayout(this); row1.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout searchWrap = new FrameLayout(this);
+        albumSearch = makeSearchInput("Поиск папок...", UiKit.dp(this, 54));
+        searchWrap.addView(albumSearch, new FrameLayout.LayoutParams(-1, -2));
+
+        clearAlbumBtn = new TextView(this); clearAlbumBtn.setText("✕"); clearAlbumBtn.setTextColor(0xFF888888);
+        clearAlbumBtn.setTextSize(14f); clearAlbumBtn.setVisibility(View.GONE);
+        clearAlbumBtn.setOnClickListener(v -> albumSearch.setText(""));
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL | Gravity.END);
+        clp.rightMargin = UiKit.dp(this, 32); searchWrap.addView(clearAlbumBtn, clp);
+
+        countTv = new TextView(this); countTv.setText("0"); countTv.setTextColor(0xFFBBBBBB); countTv.setTextSize(11f);
+        countTv.setTypeface(null, Typeface.BOLD);
+        FrameLayout.LayoutParams cntLp = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL | Gravity.END);
+        cntLp.rightMargin = UiKit.dp(this, 8); searchWrap.addView(countTv, cntLp);
+
+        albumSearch.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence cs, int x, int y, int z) {}
+            public void onTextChanged(CharSequence cs, int x, int y, int z) {
+                String v = cs.toString(); clearAlbumBtn.setVisibility(v.isEmpty() ? View.GONE : View.VISIBLE);
+                countTv.setTextColor(v.length() > 11 ? 0xFF666666 : 0xFFBBBBBB);
+                albumQuery = v.trim().toLowerCase(); filterAndRender();
+            }
+            public void afterTextChanged(Editable e) {}
+        });
+        row1.addView(searchWrap, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        sortBtn = ddButton(sortLabel(curSort) + " ▾"); sortBtn.setOnClickListener(v -> showSortMenu(v)); row1.addView(sortBtn, marginLeft(p5));
+        colsBtn = ddButton(curCols + " ▾"); colsBtn.setOnClickListener(v -> showColsMenu(v, false)); row1.addView(colsBtn, marginLeft(p5));
+
+        favIcon = new UiKit.TablerIconView(this, UiKit.TablerIconView.HEART);
+        favFilterBtn = iconButton(favIcon);
+        favFilterBtn.setOnClickListener(v -> { favOnly = !favOnly; updateFilterBtns(); filterAndRender(); });
+        row1.addView(favFilterBtn, marginLeft(p5));
+
+        todoIcon = new UiKit.TablerIconView(this, UiKit.TablerIconView.HOURGLASS);
+        todoFilterBtn = iconButton(todoIcon);
+        todoFilterBtn.setOnClickListener(v -> { todoOnly = !todoOnly; updateFilterBtns(); filterAndRender(); });
+        row1.addView(todoFilterBtn, marginLeft(p5));
+
+        FrameLayout refBtn = iconButton(new UiKit.TablerIconView(this, UiKit.TablerIconView.REFRESH));
+        refBtn.setOnClickListener(v -> startRescan()); row1.addView(refBtn, marginLeft(p5));
+
+        FrameLayout setBtn = iconButton(new UiKit.TablerIconView(this, UiKit.TablerIconView.SETTINGS));
+        setBtn.setOnClickListener(v -> CatalogModals.showSettings(this, repo, this)); row1.addView(setBtn, marginLeft(p5));
+        topPanel.addView(row1);
+        LinearLayout row2 = new LinearLayout(this); row2.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams r2lp = new LinearLayout.LayoutParams(-1, -2); r2lp.topMargin = UiKit.dp(this, 7);
+
+        LinearLayout tagBoxWrap = new LinearLayout(this); tagBoxWrap.setGravity(Gravity.CENTER_VERTICAL);
+        tagBoxWrap.setBackground(UiKit.boxBg(0xFF1E1E1E, 0xFF333333, 1, UiKit.dp(this, 6)));
+        tagBoxWrap.setPadding(UiKit.dp(this, 6), UiKit.dp(this, 3), UiKit.dp(this, 6), UiKit.dp(this, 3));
+
+        chipsBox = new CatalogModals.FlowLayout(this);
+        tagBoxWrap.addView(chipsBox, new LinearLayout.LayoutParams(-2, -2));
+
+        tagSearch = new EditText(this); tagSearch.setHint("Поиск тегов..."); tagSearch.setHintTextColor(0xFF777777);
+        tagSearch.setTextColor(Color.WHITE); tagSearch.setTextSize(13f); tagSearch.setSingleLine(true); tagSearch.setBackground(null);
+        tagSearch.setPadding(UiKit.dp(this, 4), UiKit.dp(this, 4), UiKit.dp(this, 4), UiKit.dp(this, 4));
+        tagSearch.setOnFocusChangeListener((v, f) -> tagBoxWrap.setBackground(UiKit.boxBg(0xFF1E1E1E, f ? 0xA6FFD54F : 0xFF333333, 1, UiKit.dp(this, 6))));
+        tagBoxWrap.addView(tagSearch, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        clearTagBtn = new TextView(this); clearTagBtn.setText("✕"); clearTagBtn.setTextColor(0xFF888888);
+        clearTagBtn.setTextSize(14f); clearTagBtn.setVisibility(View.GONE);
+        clearTagBtn.setOnClickListener(v -> tagSearch.setText("")); tagBoxWrap.addView(clearTagBtn);
+
+        tagSearch.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence cs, int x, int y, int z) {}
+            public void onTextChanged(CharSequence cs, int x, int y, int z) {
+                clearTagBtn.setVisibility(cs.length() > 0 ? View.VISIBLE : View.GONE);
+                tagQuery = cs.toString().trim().toLowerCase(); renderTagsCloud();
+            }
+            public void afterTextChanged(Editable e) {}
+        });
+        row2.addView(tagBoxWrap, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        TextView resetBtn = ddButton("Сбросить");
+        resetBtn.setOnClickListener(v -> {
+            selectedTags.clear(); favOnly = false; todoOnly = false; curTagType = "all";
+            updateFilterBtns(); updateTagTypeBtn(); tagSearch.setText(""); renderTagsCloud(); filterAndRender();
+        });
+        row2.addView(resetBtn, marginLeft(p5));
+
+        tagTypeBtn = ddButton("Все(0) ▾"); tagTypeBtn.setOnClickListener(v -> showTagTypeMenu(v)); row2.addView(tagTypeBtn, marginLeft(p5));
+        tagSortBtn = ddButton("Популярные ▾"); tagSortBtn.setOnClickListener(v -> showTagSortMenu(v)); row2.addView(tagSortBtn, marginLeft(p5));
+        topPanel.addView(row2, r2lp);
+
+        tagsScroll = new ScrollView(this);
+        tagsScroll.setBackground(UiKit.boxBg(0xE61A1A1A, 0xFF282828, 1, UiKit.dp(this, 6)));
+        tagsScroll.setPadding(UiKit.dp(this, 6), UiKit.dp(this, 6), UiKit.dp(this, 6), UiKit.dp(this, 6));
+        tagsBox = new CatalogModals.FlowLayout(this);
+        tagsScroll.addView(tagsBox);
+        LinearLayout.LayoutParams tslp = new LinearLayout.LayoutParams(-1, UiKit.dp(this, 145));
+        tslp.topMargin = UiKit.dp(this, 7);
+        topPanel.addView(tagsScroll, tslp);
+
+        mainGrid = makeGridView(curCols); mainGrid.setClipToPadding(false);
+        mainAdapter = new CatalogAdapter(filtered, curCols); mainGrid.setAdapter(mainAdapter);
+        attachGridClicks(mainGrid, filtered);
+        root.addView(mainGrid, new FrameLayout.LayoutParams(-1, -1));
+
+        pathScroll = new ScrollView(this); pathScroll.setClipToPadding(false); pathScroll.setVisibility(View.GONE);
+        pathBox = new LinearLayout(this); pathBox.setOrientation(LinearLayout.VERTICAL);
+        pathScroll.addView(pathBox, new FrameLayout.LayoutParams(-1, -2));
+        root.addView(pathScroll, new FrameLayout.LayoutParams(-1, -1));
+
+        root.addView(topPanel, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+
+        final Runnable layoutSync = () -> {
+            int h = topPanel.getHeight();
+            if (h > 0) {
+                int padTop = h + 2;
+                if (mainGrid.getPaddingTop() != padTop) {
+                    boolean atTop = mainGrid.getFirstVisiblePosition() == 0;
+                    mainGrid.setPadding(UiKit.dp(this, 1), padTop, UiKit.dp(this, 1), UiKit.dp(this, 2));
+                    if (atTop) mainGrid.setSelection(0);
+                }
+                if (pathScroll.getPaddingTop() != padTop) pathScroll.setPadding(0, padTop, 0, UiKit.dp(this, 2));
+            }
+        };
+        topPanel.post(layoutSync);
+        topPanel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> layoutSync.run());
+
+        mainGrid.getViewTreeObserver().addOnScrollChangedListener(() -> {
+            if (mainGrid.getVisibility() != View.VISIBLE) return;
+            int h = topPanel.getHeight(); if (h <= 0) return;
+            if (mainGrid.getFirstVisiblePosition() > 0 || mainGrid.getChildCount() == 0) topPanel.setTranslationY(-h - 4);
+            else topPanel.setTranslationY(Math.min(0, mainGrid.getChildAt(0).getTop() - (h + 2)));
+        });
+        pathScroll.getViewTreeObserver().addOnScrollChangedListener(() -> { if (pathScroll.getVisibility() == View.VISIBLE) topPanel.setTranslationY(-pathScroll.getScrollY()); });
+
+        updateFilterBtns();
+        return root;
+    }
+
+    private void startRescan() {
+        loaderDlg = new ProgressDialog(this, android.R.style.Theme_DeviceDefault_Dialog_Alert);
+        loaderDlg.setMessage("Сканирую папки: 0..."); loaderDlg.setCancelable(false); loaderDlg.show();
+        repo.scanAsync(new ComicRepo.ScanListener() {
+            public void onProgress(final int c) { runOnUiThread(() -> { if (loaderDlg != null) loaderDlg.setMessage("Сканирую папки: " + c + "..."); }); }
+            public void onComplete(final List<ComicItem> items) {
+                runOnUiThread(() -> { if (loaderDlg != null && loaderDlg.isShowing()) loaderDlg.dismiss(); applyLoadedData(items); });
+            }
+        });
+    }
+
+    private void applyLoadedData(List<ComicItem> items) {
+        allComics.clear(); allComics.addAll(items);
+        Map<String, Integer> cnts = new HashMap<>(); Map<String, String> types = new HashMap<>();
+        for (ComicItem c : allComics) {
+            if (c.isGroup) continue;
+            for (String raw : c.tags) { TagItem pt = TagItem.parse(raw); cnts.put(pt.raw, (cnts.containsKey(pt.raw) ? cnts.get(pt.raw) : 0) + 1); types.put(pt.raw, pt.type); }
+        }
+        allTags.clear();
+        for (String k : cnts.keySet()) allTags.add(new TagItem(k, types.get(k), TagItem.parse(k).name, cnts.get(k)));
+        updateTagTypeBtn(); renderTagsCloud(); filterAndRender();
+        if (activeSubGroup != null && activeSubChildren != null && activeSubAdapter != null) {
+            activeSubChildren.clear();
+            for (ComicItem c : allComics) if (activeSubGroup.path.equals(c.parentPath)) activeSubChildren.add(c);
+            Collections.sort(activeSubChildren, (a, b) -> a.isGroup != b.isGroup ? (a.isGroup ? -1 : 1) : a.folder.compareToIgnoreCase(b.folder));
+            activeSubAdapter.notifyDataSetChanged();
+        }
+    }
+
+    private void renderTagsCloud() {
+        chipsBox.removeAllViews();
+        for (final String raw : new ArrayList<>(selectedTags)) {
+            TagItem pt = TagItem.parse(raw);
+            TextView ch = CatalogModals.tagChip(this, pt.name + " ✕", pt.type, true, true);
+            ch.setTextSize(11f); ch.setPadding(UiKit.dp(this, 6), UiKit.dp(this, 2), UiKit.dp(this, 6), UiKit.dp(this, 2));
+            ch.setOnClickListener(v -> { selectedTags.remove(raw); renderTagsCloud(); filterAndRender(); });
+            chipsBox.addView(ch);
+        }
+        tagSearch.setHint(selectedTags.isEmpty() ? "Поиск тегов..." : "+ тег...");
+
+        tagsBox.removeAllViews();
+        List<TagItem> vis = new ArrayList<>();
+        for (TagItem t : allTags) if (("all".equals(curTagType) || curTagType.equals(t.type)) && (tagQuery.isEmpty() || t.name.toLowerCase().contains(tagQuery))) vis.add(t);
+        Collections.sort(vis, (a, b) -> {
+            int ra = "g".equals(a.type) ? 0 : ("p".equals(a.type) ? 1 : 2), rb = "g".equals(b.type) ? 0 : ("p".equals(b.type) ? 1 : 2);
+            if ("pop".equals(curTagSort) && b.count != a.count) return b.count - a.count;
+            if (ra != rb) return ra - rb;
+            return a.name.compareToIgnoreCase(b.name);
+        });
+        for (final TagItem t : vis) {
+            TextView sp = CatalogModals.tagChip(this, t.name + " (" + t.count + ")", t.type, selectedTags.contains(t.raw), false);
+            sp.setOnClickListener(v -> { if (selectedTags.contains(t.raw)) selectedTags.remove(t.raw); else selectedTags.add(t.raw); renderTagsCloud(); filterAndRender(); });
+            tagsBox.addView(sp);
+        }
+        tagsScroll.setVisibility(vis.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private void filterAndRender() {
+        filtered.clear();
+        if ("path".equals(curSort) && selectedTags.isEmpty() && !favOnly && !todoOnly && albumQuery.isEmpty()) {
+            List<ComicItem> groups = new ArrayList<>(), direct = new ArrayList<>();
+            for (ComicItem c : allComics) if (c.isRootChild) { if (c.isGroup) groups.add(c); else direct.add(c); }
+            Collections.sort(groups, (a, b) -> a.folder.compareToIgnoreCase(b.folder));
+            Collections.sort(direct, (a, b) -> a.folder.compareToIgnoreCase(b.folder));
+            filtered.addAll(groups); filtered.addAll(direct);
+            countTv.setText(String.valueOf(filtered.size()));
+            mainGrid.setVisibility(View.GONE); pathScroll.setVisibility(View.VISIBLE);
+            buildPathSplitView(groups, direct); return;
+        }
+        pathScroll.setVisibility(View.GONE); mainGrid.setVisibility(View.VISIBLE);
+        for (ComicItem c : allComics) {
+            if (!favOnly && !todoOnly && albumQuery.isEmpty() && c.isGroup) continue;
+            if (favOnly && !favSet.contains(c.path)) continue;
+            if (todoOnly && !todoSet.contains(c.path)) continue;
+            if (!albumQuery.isEmpty() && !c.folder.toLowerCase().contains(albumQuery)) continue;
+            if (!selectedTags.isEmpty() && (c.isGroup || !c.tags.containsAll(selectedTags))) continue;
+            filtered.add(c);
+        }
+        if ("new".equals(curSort)) Collections.sort(filtered, (a, b) -> Long.compare(b.mtime, a.mtime));
+        else if ("old".equals(curSort)) Collections.sort(filtered, (a, b) -> Long.compare(a.mtime, b.mtime));
+        else if ("file".equals(curSort)) Collections.sort(filtered, (a, b) -> Long.compare(b.fileMtime, a.fileMtime));
+        else if ("za".equals(curSort)) Collections.sort(filtered, (a, b) -> b.folder.compareToIgnoreCase(a.folder));
+        else if ("rnd".equals(curSort)) Collections.shuffle(filtered);
+        else Collections.sort(filtered, (a, b) -> a.folder.compareToIgnoreCase(b.folder));
+        countTv.setText(String.valueOf(filtered.size()));
+        mainAdapter.notifyDataSetChanged();
+        mainGrid.setSelection(0);
+    }
+
+    private void buildPathSplitView(List<ComicItem> groups, List<ComicItem> direct) {
+        pathBox.removeAllViews();
+        if (!groups.isEmpty()) pathBox.addView(buildStaticGrid(groups));
+        if (!groups.isEmpty() && !direct.isEmpty()) pathBox.addView(new UiKit.NeonDividerView(this), new LinearLayout.LayoutParams(-1, UiKit.dp(this, 14)));
+        if (!direct.isEmpty()) pathBox.addView(buildStaticGrid(direct));
+    }
+
+    private LinearLayout buildStaticGrid(List<ComicItem> items) {
+        LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
+        int sw = getResources().getDisplayMetrics().widthPixels, gap = UiKit.dp(this, 1);
+        int cw = Math.max(1, (sw - gap * (curCols + 1)) / curCols), ch = (int)(cw * 1.5f);
+        for (int i = 0; i < items.size(); i += curCols) {
+            LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL); row.setPadding(gap, 0, gap, gap);
+            for (int c = 0; c < curCols; c++) {
+                int idx = i + c; if (idx >= items.size()) break;
+                final ComicItem it = items.get(idx); TileView tv = new TileView(this); tv.setTag(it.path);
+                tv.bind(it, favSet.contains(it.path), todoSet.contains(it.path));
+                tv.setOnClickListener(v -> { if (it.isGroup) openSubFolderScreen(it); else onOpenItem(it); });
+                tv.setOnLongClickListener(v -> {
+                    UiKit.softVibrate(this);
+                    CatalogModals.showTileCtxMenu(this, v, it, repo, favSet, todoSet, allTags, selectedTags, this); return true;
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(cw, ch); if (c > 0) lp.leftMargin = gap;
+                row.addView(tv, lp);
+            }
+            col.addView(row);
+        }
+        return col;
+    }
+    private void openSubFolderScreen(final ComicItem grp) {
+        FrameLayout subRoot = new FrameLayout(this);
+        final List<ComicItem> children = new ArrayList<>();
+        for (ComicItem c : allComics) if (grp.path.equals(c.parentPath)) children.add(c);
+        Collections.sort(children, (a, b) -> a.isGroup != b.isGroup ? (a.isGroup ? -1 : 1) : a.folder.compareToIgnoreCase(b.folder));
+
+        final GridView subGrid = makeGridView(curSubCols);
+        int hh = UiKit.dp(this, 46);
+        subGrid.setPadding(UiKit.dp(this, 1), hh, UiKit.dp(this, 1), UiKit.dp(this, 2));
+        subGrid.setClipToPadding(false);
+        final CatalogAdapter subAdp = new CatalogAdapter(children, curSubCols);
+        activeSubGroup = grp; activeSubChildren = children; activeSubAdapter = subAdp;
+        subGrid.setAdapter(subAdp);
+        attachGridClicks(subGrid, children);
+        subRoot.addView(subGrid, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout hdr = new LinearLayout(this); hdr.setGravity(Gravity.CENTER_VERTICAL);
+        hdr.setBackgroundColor(ThemeManager.get().panelBg); hdr.setPadding(UiKit.dp(this, 8), 0, UiKit.dp(this, 8), 0);
+        UiKit.TablerIconView backIc = new UiKit.TablerIconView(this, UiKit.TablerIconView.BACK);
+        backIc.setState(Color.WHITE, false, false); backIc.setOnClickListener(v -> deck.pop(true));
+        hdr.addView(backIc, new LinearLayout.LayoutParams(UiKit.dp(this, 36), UiKit.dp(this, 36)));
+
+        TextView title = new TextView(this); title.setText(grp.folder); title.setTextColor(Color.WHITE);
+        title.setTextSize(14f); title.setSingleLine(true); title.setEllipsize(TextUtils.TruncateAt.END);
+        hdr.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        final TextView scBtn = ddButton(curSubCols + " ▾");
+        scBtn.setOnClickListener(v -> {
+            PopupWindow pw = new PopupWindow(this); LinearLayout box = makePopupBox();
+            for (int c = 3; c <= 6; c++) {
+                final int val = c; TextView it = popupItem(val + " в ряд", val == curSubCols);
+                it.setOnClickListener(iv -> {
+                    pw.dismiss(); curSubCols = val; scBtn.setText(val + " ▾");
+                    getSharedPreferences("ComicPrefs", MODE_PRIVATE).edit().putInt("nj_sub_cols", val).apply();
+                    subGrid.setNumColumns(val); subAdp.setCols(val);
+                });
+                box.addView(it);
+            }
+            showPopup(pw, box, scBtn);
+        });
+        hdr.addView(scBtn, marginLeft(UiKit.dp(this, 6)));
+
+        TextView cnt = new TextView(this); cnt.setText(String.valueOf(children.size()));
+        cnt.setTextColor(0xFFBBBBBB); cnt.setTextSize(12f); cnt.setPadding(UiKit.dp(this, 8), 0, UiKit.dp(this, 4), 0);
+        hdr.addView(cnt);
+        subRoot.addView(hdr, new FrameLayout.LayoutParams(-1, hh));
+        deck.push(subRoot, true);
+    }
+
+    private void attachGridClicks(final GridView gv, final List<ComicItem> list) {
+        gv.setOnItemClickListener((p, v, pos, id) -> {
+            if (pos < 0 || pos >= list.size()) return;
+            ComicItem it = list.get(pos);
+            if (it.isGroup) openSubFolderScreen(it); else onOpenItem(it);
+        });
+        gv.setOnItemLongClickListener((p, v, pos, id) -> {
+            if (pos < 0 || pos >= list.size()) return true;
+            UiKit.softVibrate(this);
+            CatalogModals.showTileCtxMenu(this, v, list.get(pos), repo, favSet, todoSet, allTags, selectedTags, this);
+            return true;
+        });
+    }
+
+    @Override public void onOpenItem(ComicItem item) {
+        if (activeAlbum != null) { activeAlbum.cleanup(); activeAlbum = null; }
+        activeAlbum = new AlbumScreen(this, repo, deck, item.path, item.folder, null, favSet, this::onDataChanged);
+        activeAlbum.open(true);
+    }
+    @Override public void onDataChanged() { applyLoadedData(repo.loadCache()); }
+    @Override public void onBadgesChanged() {
+        if ((favOnly || todoOnly) && deck.getDepth() <= 1) { filterAndRender(); return; }
+        refreshVisibleBadges(mainGrid);
+        refreshVisibleBadges(pathBox);
+        if (deck.getDepth() > 1) refreshVisibleBadges((ViewGroup) deck.getChildAt(deck.getChildCount() - 1));
+    }
+    private void refreshVisibleBadges(ViewGroup vg) {
+        if (vg == null) return;
+        for (int i = 0; i < vg.getChildCount(); i++) {
+            View ch = vg.getChildAt(i);
+            if (ch instanceof TileView && ch.getTag() instanceof String) {
+                String path = (String) ch.getTag();
+                ((TileView) ch).updateBadges(favSet.contains(path), todoSet.contains(path));
+            } else if (ch instanceof ViewGroup) refreshVisibleBadges((ViewGroup) ch);
+        }
+    }
+    @Override public void onThemeChanged() { recreate(); }
+    @Override public void onSelectSingleTag(String raw) {
+        while (deck.getDepth() > 1) deck.pop(false);
+        selectedTags.clear(); selectedTags.add(raw); renderTagsCloud(); filterAndRender(); mainGrid.setSelection(0);
+    }
+    @Override public void onBackPressed() {
+        if (isExternalView) { if (activeAlbum != null) activeAlbum.cleanup(); finish(); overridePendingTransition(0, 0); return; }
+        if (!deck.pop(true)) super.onBackPressed();
+    }
+    private void handleExternalViewIntent() {
+        if (Intent.ACTION_VIEW.equals(getIntent().getAction()) && getIntent().getData() != null) {
+            File f = resolveUriFile(getIntent().getData());
+            if (f != null && f.exists() && f.isFile() && f.getParentFile() != null) {
+                isExternalView = true; File par = f.getParentFile();
+                activeAlbum = new AlbumScreen(this, repo, deck, par.getAbsolutePath(), par.getName(), f.getName(), favSet, this::onDataChanged);
+                activeAlbum.openStandaloneReader();
+            }
+        }
+    }
+    private File resolveUriFile(android.net.Uri u) {
+        try {
+            if ("file".equalsIgnoreCase(u.getScheme()) && u.getPath() != null) return new File(u.getPath());
+            android.database.Cursor c = getContentResolver().query(u, new String[]{"_data"}, null, null, null);
+            if (c != null) { try { if (c.moveToFirst()) { String d = c.getString(0); if (d != null && new File(d).exists()) return new File(d); } } finally { c.close(); } }
+            String p = android.net.Uri.decode(u.toString()); int idx = p.indexOf("/storage/");
+            if (idx != -1 && new File(p.substring(idx)).exists()) return new File(p.substring(idx));
+            String up = u.getPath();
+            if (up != null) {
+                if (up.startsWith("/external_files/")) { File f = new File("/storage/emulated/0/" + up.substring(16)); if (f.exists()) return f; }
+                if (up.startsWith("/root/")) { File f = new File(up.substring(6)); if (f.exists()) return f; }
+                int s2 = up.indexOf("/storage/"); if (s2 != -1 && new File(up.substring(s2)).exists()) return new File(up.substring(s2));
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+    private GridView makeGridView(int cols) {
+        GridView gv = new GridView(this); gv.setNumColumns(cols);
+        gv.setHorizontalSpacing(UiKit.dp(this, 1)); gv.setVerticalSpacing(UiKit.dp(this, 1));
+        gv.setPadding(UiKit.dp(this, 1), UiKit.dp(this, 1), UiKit.dp(this, 1), UiKit.dp(this, 2));
+        gv.setBackgroundColor(Color.TRANSPARENT); gv.setCacheColorHint(Color.TRANSPARENT); gv.setSelector(new ColorDrawable(Color.TRANSPARENT)); return gv;
+    }
+    private EditText makeSearchInput(String hint, int padR) {
+        final EditText e = new EditText(this); e.setHint(hint); e.setHintTextColor(0xFF777777); e.setTextColor(Color.WHITE); e.setTextSize(13f); e.setSingleLine(true);
+        e.setBackground(UiKit.boxBg(0xFF1E1E1E, 0xFF333333, 1, UiKit.dp(this, 6)));
+        e.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 6), padR, UiKit.dp(this, 6));
+        e.setOnFocusChangeListener((v, f) -> e.setBackground(UiKit.boxBg(0xFF1E1E1E, f ? 0xA6FFD54F : 0xFF333333, 1, UiKit.dp(this, 6))));
+        return e;
+    }
+    private TextView ddButton(String t) {
+        TextView b = new TextView(this); b.setText(t); b.setTextColor(0xFFDDDDDD); b.setTextSize(12f);
+        b.setBackground(UiKit.boxBg(0xFF1E1E1E, 0xFF444444, 1, UiKit.dp(this, 6)));
+        b.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 6), UiKit.dp(this, 8), UiKit.dp(this, 6)); return b;
+    }
+    private FrameLayout iconButton(UiKit.TablerIconView ic) {
+        FrameLayout f = new FrameLayout(this); f.setBackground(UiKit.boxBg(0xFF1E1E1E, 0xFF444444, 1, UiKit.dp(this, 6)));
+        int p = UiKit.dp(this, 6), sz = UiKit.dp(this, 16); f.setPadding(p, p, p, p); f.addView(ic, new FrameLayout.LayoutParams(sz, sz, Gravity.CENTER)); return f;
+    }
+    private LinearLayout.LayoutParams marginLeft(int m) { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2); lp.leftMargin = m; return lp; }
+    private void updateFilterBtns() {
+        favFilterBtn.setBackground(UiKit.boxBg(favOnly ? 0x26FF4D6D : 0xFF1E1E1E, favOnly ? 0xFFFF4D6D : 0xFF444444, 1, UiKit.dp(this, 6)));
+        favIcon.setState(favOnly ? 0xFFFF4D6D : 0xFFDDDDDD, false, false);
+        todoFilterBtn.setBackground(UiKit.boxBg(todoOnly ? 0x26FF1744 : 0xFF1E1E1E, todoOnly ? 0xFFFF1744 : 0xFF444444, 1, UiKit.dp(this, 6)));
+        todoIcon.setState(todoOnly ? 0xFFFF1744 : 0xFFDDDDDD, false, false);
+    }
+    private void updateTagTypeBtn() {
+        String l = "g".equals(curTagType) ? "Жанр" : ("p".equals(curTagType) ? "Художник" : ("w".equals(curTagType) ? "Автор" : "Все"));
+        int c = 0; for (TagItem t : allTags) if ("all".equals(curTagType) || curTagType.equals(t.type)) c++;
+        tagTypeBtn.setText(l + "(" + c + ") ▾");
+    }
+    private String sortLabel(String s) {
+        return "old".equals(s) ? "Старые" : ("file".equals(s) ? "По дате файлов" : ("az".equals(s) ? "А-Я" : ("za".equals(s) ? "Я-А" : ("rnd".equals(s) ? "Рандом" : ("path".equals(s) ? "По пути" : "Новые")))));
+    }
+    private void showSortMenu(View anchor) {
+        PopupWindow pw = new PopupWindow(this); LinearLayout box = makePopupBox();
+        String[][] opts = {{"new","Новые"},{"old","Старые"},{"file","По дате файлов"},{"az","А-Я"},{"za","Я-А"},{"rnd","Рандом"},{"path","По пути"}};
+        for (final String[] o : opts) {
+            TextView tv = popupItem(o[1], o[0].equals(curSort));
+            tv.setOnClickListener(v -> { pw.dismiss(); curSort = o[0]; sortBtn.setText(o[1] + " ▾"); getSharedPreferences("ComicPrefs", MODE_PRIVATE).edit().putString("nj_sort", curSort).apply(); filterAndRender(); });
+            box.addView(tv);
+        }
+        showPopup(pw, box, anchor);
+    }
+    private void showColsMenu(View anchor, boolean sub) {
+        PopupWindow pw = new PopupWindow(this); LinearLayout box = makePopupBox();
+        for (int c = 3; c <= 6; c++) {
+            final int val = c; TextView tv = popupItem(val + " в ряд", val == curCols);
+            tv.setOnClickListener(v -> { pw.dismiss(); curCols = val; colsBtn.setText(val + " ▾"); getSharedPreferences("ComicPrefs", MODE_PRIVATE).edit().putInt("nj_cols", val).apply(); mainGrid.setNumColumns(val); mainAdapter.setCols(val); if ("path".equals(curSort)) filterAndRender(); });
+            box.addView(tv);
+        }
+        showPopup(pw, box, anchor);
+    }
+    private void showTagTypeMenu(View anchor) {
+        PopupWindow pw = new PopupWindow(this); LinearLayout box = makePopupBox();
+        String[][] opts = {{"all","Все"},{"g","Жанр"},{"p","Художник"},{"w","Автор"}};
+        for (final String[] o : opts) {
+            int cnt = 0; for (TagItem t : allTags) if ("all".equals(o[0]) || o[0].equals(t.type)) cnt++;
+            TextView tv = popupItem(o[1] + " (" + cnt + ")", o[0].equals(curTagType));
+            tv.setOnClickListener(v -> { pw.dismiss(); curTagType = o[0]; updateTagTypeBtn(); renderTagsCloud(); });
+            box.addView(tv);
+        }
+        showPopup(pw, box, anchor);
+    }
+    private void showTagSortMenu(View anchor) {
+        PopupWindow pw = new PopupWindow(this); LinearLayout box = makePopupBox();
+        String[][] opts = {{"pop","Популярные"},{"alpha","А-Я"}};
+        for (final String[] o : opts) {
+            TextView tv = popupItem(o[1], o[0].equals(curTagSort));
+            tv.setOnClickListener(v -> { pw.dismiss(); curTagSort = o[0]; tagSortBtn.setText(o[1] + " ▾"); renderTagsCloud(); });
+            box.addView(tv);
+        }
+        showPopup(pw, box, anchor);
+    }
+    private LinearLayout makePopupBox() {
+        LinearLayout b = new LinearLayout(this); b.setOrientation(LinearLayout.VERTICAL);
+        b.setBackground(UiKit.boxBg(0xFF1E1E1E, 0xFF444444, 1, UiKit.dp(this, 6))); b.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 4)); return b;
+    }
+    private TextView popupItem(String t, boolean act) {
+        TextView tv = new TextView(this); tv.setText(t); tv.setTextColor(act ? ThemeManager.get().accent : Color.WHITE); tv.setTextSize(13f);
+        if (act) tv.setTypeface(null, Typeface.BOLD); tv.setPadding(UiKit.dp(this, 14), UiKit.dp(this, 9), UiKit.dp(this, 18), UiKit.dp(this, 9)); return tv;
+    }
+    private void showPopup(PopupWindow pw, View box, View anchor) {
+        pw.setContentView(box); pw.setWidth(-2); pw.setHeight(-2); pw.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        if (Build.VERSION.SDK_INT >= 21) pw.setElevation(UiKit.dp(this, 10)); pw.setOutsideTouchable(true); pw.setFocusable(true); pw.showAsDropDown(anchor, 0, UiKit.dp(this, 4));
+    }
+    private class CatalogAdapter extends BaseAdapter {
+        private final List<ComicItem> data; private int cw, ch;
+        CatalogAdapter(List<ComicItem> d, int cols) { data = d; setCols(cols); }
+        void setCols(int cols) { int sw = getResources().getDisplayMetrics().widthPixels; cw = Math.max(1, (sw - UiKit.dp(MainActivity.this, cols + 1)) / cols); ch = (int)(cw * 1.5f); notifyDataSetChanged(); }
+        public int getCount() { return data.size(); }
+        public Object getItem(int i) { return data.get(i); }
+        public long getItemId(int i) { return i; }
+        public View getView(int pos, View cv, ViewGroup p) {
+            TileView tv = (cv instanceof TileView) ? (TileView) cv : new TileView(MainActivity.this);
+            ViewGroup.LayoutParams lp = tv.getLayoutParams();
+            if (lp == null) tv.setLayoutParams(new AbsListView.LayoutParams(cw, ch));
+            else if (lp.width != cw || lp.height != ch) { lp.width = cw; lp.height = ch; tv.setLayoutParams(lp); }
+            ComicItem it = data.get(pos); tv.setTag(it.path);
+            tv.bind(it, favSet.contains(it.path), todoSet.contains(it.path));
+            return tv;
+        }
+    }
+}

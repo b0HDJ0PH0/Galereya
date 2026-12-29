@@ -1,0 +1,74 @@
+package com.comic.catalognj;
+
+import android.graphics.*;
+import android.os.*;
+import android.util.LruCache;
+import android.widget.ImageView;
+import java.io.File;
+import java.util.concurrent.*;
+
+public class CoverLoader {
+    private static final LruCache<String, Bitmap> cache;
+    private static final ExecutorService pool = Executors.newFixedThreadPool(4);
+    private static final Handler ui = new Handler(Looper.getMainLooper());
+    public static final ColorMatrixColorFilter CONTRAST = new ColorMatrixColorFilter(
+        new ColorMatrix(new float[]{1.08f,0,0,0,-8f, 0,1.08f,0,0,-8f, 0,0,1.08f,0,-8f, 0,0,0,1,0})
+    );
+
+    static {
+        int maxMem = (int) (Runtime.getRuntime().maxMemory() / 1024);
+        cache = new LruCache<String, Bitmap>(Math.min(maxMem / 4, 65536)) {
+            @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount() / 1024; }
+        };
+    }
+
+    public static void evict(String path) {
+        if (path != null) cache.remove(path);
+    }
+
+    public static void load(final String uri, final String fallbackUri, final ImageView iv, final Runnable onFail) {
+        final String key = (uri != null && !uri.isEmpty()) ? uri : fallbackUri;
+        Object oldTag = iv.getTag();
+        iv.setTag(key);
+        if (key == null || key.isEmpty()) { if (!key.equals(oldTag)) iv.setImageDrawable(null); if (onFail != null) onFail.run(); return; }
+        Bitmap hit = cache.get(key);
+        if (hit != null && !hit.isRecycled()) {
+            iv.setColorFilter(CONTRAST);
+            iv.setImageBitmap(hit);
+            return;
+        }
+        if (!key.equals(oldTag)) iv.setImageDrawable(null);
+        pool.execute(() -> {
+            if (!key.equals(iv.getTag())) return;
+            Bitmap bmp = decodeUri(key);
+            if (bmp == null && fallbackUri != null && !fallbackUri.isEmpty() && !fallbackUri.equals(key)) {
+                bmp = decodeUri(fallbackUri);
+            }
+            final Bitmap res = bmp;
+            if (res != null) {
+                cache.put(key, res);
+                ui.post(() -> {
+                    if (key.equals(iv.getTag())) {
+                        iv.setColorFilter(CONTRAST);
+                        iv.setImageBitmap(res);
+                    }
+                });
+            } else if (onFail != null) {
+                ui.post(() -> { if (key.equals(iv.getTag())) onFail.run(); });
+            }
+        });
+    }
+
+    private static Bitmap decodeUri(String u) {
+        try {
+            String p = u.startsWith("file://") ? u.substring(7) : u;
+            int q = p.indexOf('?');
+            if (q != -1) p = p.substring(0, q);
+            File f = new File(p);
+            if (!f.exists()) return null;
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            return BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+        } catch (Exception e) { return null; }
+    }
+}

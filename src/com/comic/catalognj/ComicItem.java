@@ -1,0 +1,1 @@
+package com.comic.catalognj;import java.util.*;public class ComicItem{public String folder,path,parentPath,cover,orig;public boolean isRootChild,isGroup,isCbz,sepBefore;public long mtime,fileMtime;public List<String>tags=new ArrayList<>();}
