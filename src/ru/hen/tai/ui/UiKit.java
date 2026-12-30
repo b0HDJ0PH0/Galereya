@@ -1,4 +1,9 @@
-package com.comic.catalognj;
+package ru.hen.tai.ui;
+
+import ru.hen.tai.data.*;
+import ru.hen.tai.ui.*;
+import ru.hen.tai.screens.*;
+
 
 import android.content.Context;
 import android.graphics.*;
@@ -42,6 +47,82 @@ public class UiKit {
         if (false) {}
         else vb.vibrate(15);
     }
+    public static int getTopInset(android.app.Activity act) {
+        int res = 0;
+        int id = act.getResources().getIdentifier("status_bar_height", "dimen", "android");
+        if (id > 0) res = act.getResources().getDimensionPixelSize(id);
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            try {
+                android.view.WindowInsets wi = act.getWindow().getDecorView().getRootWindowInsets();
+                if (wi != null) {
+                    Object dc = wi.getClass().getMethod("getDisplayCutout").invoke(wi);
+                    if (dc != null) {
+                        int safeTop = (Integer) dc.getClass().getMethod("getSafeInsetTop").invoke(dc);
+                        if (safeTop > res) res = safeTop;
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+        return res > 0 ? res : dp(act, 24);
+    }
+
+    public static int getBottomInset(Context c) {
+        int id = c.getResources().getIdentifier("navigation_bar_height", "dimen", "android");
+        return id > 0 ? c.getResources().getDimensionPixelSize(id) : 0;
+    }
+
+    public static void applyColorMode(android.app.Activity act) {
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            try {
+                boolean wide = act.getSharedPreferences("ComicPrefs", Context.MODE_PRIVATE).getBoolean("nj_wide_color", true);
+                act.getWindow().getClass().getMethod("setColorMode", int.class).invoke(act.getWindow(), wide ? 1 : 0);
+            } catch (Exception ignored) {}
+        }
+    }
+
+    public static class SquareCheckView extends View {
+        public interface OnCheckChange { void onChanged(boolean checked); }
+        private boolean checked = true;
+        private OnCheckChange listener;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rf = new RectF();
+        private final Path path = new Path();
+        public SquareCheckView(Context c) {
+            super(c);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            setOnClickListener(v -> { setChecked(!checked); if (listener != null) listener.onChanged(checked); });
+        }
+        public boolean isChecked() { return checked; }
+        public void setChecked(boolean ch) { checked = ch; invalidate(); }
+        public void setOnCheckChange(OnCheckChange l) { listener = l; }
+        @Override protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight(), pad = dp(getContext(), 3), r = dp(getContext(), 5);
+            rf.set(pad, pad, w - pad, h - pad);
+            if (checked) {
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(ThemeManager.get().accent);
+                c.drawRoundRect(rf, r, r, p);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(dp(getContext(), 2.1f));
+                p.setColor(Color.BLACK);
+                path.reset();
+                path.moveTo(w * 0.28f, h * 0.52f);
+                path.lineTo(w * 0.44f, h * 0.68f);
+                path.lineTo(w * 0.73f, h * 0.34f);
+                c.drawPath(path, p);
+            } else {
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(0xFF1E1E1E);
+                c.drawRoundRect(rf, r, r, p);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(dp(getContext(), 1.5f));
+                p.setColor(0xFF555555);
+                c.drawRoundRect(rf, r, r, p);
+            }
+        }
+    }
+
     public static int dp(Context c, float v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
     }

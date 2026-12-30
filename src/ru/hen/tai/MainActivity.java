@@ -1,4 +1,9 @@
-package com.comic.catalognj;
+package ru.hen.tai;
+
+import ru.hen.tai.data.*;
+import ru.hen.tai.ui.*;
+import ru.hen.tai.screens.*;
+
 
 import android.app.*;
 import android.content.*;
@@ -33,18 +38,37 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
     private CatalogAdapter mainAdapter, activeSubAdapter;
     private ComicItem activeSubGroup;
     private List<ComicItem> activeSubChildren;
-    private ProgressDialog loaderDlg;
+    private CatScanOverlay catOverlay;
     private AlbumScreen activeAlbum;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        setTaskDescription(new ActivityManager.TaskDescription("ComicCatalog NJ", null, 0xFF141414));
+        setTaskDescription(new ActivityManager.TaskDescription("Галерея", null, 0xFF141414));
         if (Build.VERSION.SDK_INT >= 24) {
             try { Method m = StrictMode.class.getMethod("disableDeathOnFileUriExposure"); m.invoke(null); } catch (Exception ignored) {}
         }
         if (Build.VERSION.SDK_INT >= 23) {
             requestPermissions(new String[]{"android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE"}, 1);
         }
+        if (Build.VERSION.SDK_INT >= 21) {
+            Window w = getWindow();
+            w.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+            w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            w.setStatusBarColor(Color.TRANSPARENT);
+            w.setNavigationBarColor(Color.TRANSPARENT);
+            w.getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            );
+        }
+        if (Build.VERSION.SDK_INT >= 28) {
+            try {
+                WindowManager.LayoutParams lp = getWindow().getAttributes();
+                lp.getClass().getField("layoutInDisplayCutoutMode").setInt(lp, 1);
+                getWindow().setAttributes(lp);
+            } catch (Exception ignored) {}
+        }
+        CoverLoader.use32Bit = getSharedPreferences("ComicPrefs", MODE_PRIVATE).getBoolean("nj_32bit", true);
+        UiKit.applyColorMode(this);
         ThemeManager.init(this);
         repo = new ComicRepo(this);
         ComicRepo.cleanDir(new File(getCacheDir(), "avif_tmp"));
@@ -71,8 +95,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         setContentView(deck);
 
         List<ComicItem> cached = repo.loadCache();
-        if (!cached.isEmpty()) applyLoadedData(cached);
-        else startRescan();
+        applyLoadedData(cached);
         handleExternalViewIntent();
     }
     private View buildMainScreen() {
@@ -89,7 +112,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         topPanel.setOrientation(LinearLayout.VERTICAL);
         topPanel.setBackgroundColor(ThemeManager.get().panelBg);
         int p8 = UiKit.dp(this, 8), p5 = UiKit.dp(this, 5);
-        topPanel.setPadding(p8, p8, p8, p8);
+        topPanel.setPadding(p8, p8 + UiKit.getTopInset(this), p8, p8);
 
         LinearLayout row1 = new LinearLayout(this); row1.setGravity(Gravity.CENTER_VERTICAL);
         FrameLayout searchWrap = new FrameLayout(this);
@@ -119,7 +142,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         row1.addView(searchWrap, new LinearLayout.LayoutParams(0, -2, 1f));
 
         sortBtn = ddButton(sortLabel(curSort) + " ▾"); sortBtn.setOnClickListener(v -> showSortMenu(v)); row1.addView(sortBtn, marginLeft(p5));
-        colsBtn = ddButton(curCols + " ▾"); colsBtn.setOnClickListener(v -> showColsMenu(v, false)); row1.addView(colsBtn, marginLeft(p5));
+        colsBtn = ddButton(activeCols() + " ▾"); colsBtn.setOnClickListener(v -> showColsMenu(v, false)); row1.addView(colsBtn, marginLeft(p5));
 
         favIcon = new UiKit.TablerIconView(this, UiKit.TablerIconView.HEART);
         favFilterBtn = iconButton(favIcon);
@@ -187,8 +210,8 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         tslp.topMargin = UiKit.dp(this, 7);
         topPanel.addView(tagsScroll, tslp);
 
-        mainGrid = makeGridView(curCols); mainGrid.setClipToPadding(false);
-        mainAdapter = new CatalogAdapter(filtered, curCols); mainGrid.setAdapter(mainAdapter);
+        mainGrid = makeGridView(activeCols()); mainGrid.setClipToPadding(false);
+        mainAdapter = new CatalogAdapter(filtered, activeCols()); mainGrid.setAdapter(mainAdapter);
         attachGridClicks(mainGrid, filtered);
         root.addView(mainGrid, new FrameLayout.LayoutParams(-1, -1));
 
@@ -205,10 +228,10 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
                 int padTop = h + 2;
                 if (mainGrid.getPaddingTop() != padTop) {
                     boolean atTop = mainGrid.getFirstVisiblePosition() == 0;
-                    mainGrid.setPadding(UiKit.dp(this, 1), padTop, UiKit.dp(this, 1), UiKit.dp(this, 2));
+                    mainGrid.setPadding(UiKit.dp(this, 1), padTop, UiKit.dp(this, 1), UiKit.dp(this, 4) + UiKit.getBottomInset(this));
                     if (atTop) mainGrid.setSelection(0);
                 }
-                if (pathScroll.getPaddingTop() != padTop) pathScroll.setPadding(0, padTop, 0, UiKit.dp(this, 2));
+                if (pathScroll.getPaddingTop() != padTop) pathScroll.setPadding(0, padTop, 0, UiKit.dp(this, 4) + UiKit.getBottomInset(this));
             }
         };
         topPanel.post(layoutSync);
@@ -217,7 +240,8 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         mainGrid.getViewTreeObserver().addOnScrollChangedListener(() -> {
             if (mainGrid.getVisibility() != View.VISIBLE) return;
             int h = topPanel.getHeight(); if (h <= 0) return;
-            if (mainGrid.getFirstVisiblePosition() > 0 || mainGrid.getChildCount() == 0) topPanel.setTranslationY(-h - 4);
+            if (mainGrid.getCount() == 0) topPanel.setTranslationY(0f);
+            else if (mainGrid.getFirstVisiblePosition() > 0 || mainGrid.getChildCount() == 0) topPanel.setTranslationY(-h - 4);
             else topPanel.setTranslationY(Math.min(0, mainGrid.getChildAt(0).getTop() - (h + 2)));
         });
         pathScroll.getViewTreeObserver().addOnScrollChangedListener(() -> { if (pathScroll.getVisibility() == View.VISIBLE) topPanel.setTranslationY(-pathScroll.getScrollY()); });
@@ -226,13 +250,31 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         return root;
     }
 
+    private boolean isLand() { return getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE; }
+    private int activeCols() { return isLand() ? getSharedPreferences("ComicPrefs", MODE_PRIVATE).getInt("nj_cols_land", 7) : curCols; }
+    private int activeSubCols() { return isLand() ? getSharedPreferences("ComicPrefs", MODE_PRIVATE).getInt("nj_sub_cols_land", 5) : curSubCols; }
+    private int screenW() { return (deck != null && deck.getWidth() > 0) ? deck.getWidth() : getResources().getDisplayMetrics().widthPixels; }
+
     private void startRescan() {
-        loaderDlg = new ProgressDialog(this, android.R.style.Theme_DeviceDefault_Dialog_Alert);
-        loaderDlg.setMessage("Сканирую папки: 0..."); loaderDlg.setCancelable(false); loaderDlg.show();
+        if (catOverlay != null) { catOverlay.stop(); deck.removeView(catOverlay); }
+        catOverlay = new CatScanOverlay(this);
+        deck.addView(catOverlay, new FrameLayout.LayoutParams(-1, -1));
         repo.scanAsync(new ComicRepo.ScanListener() {
-            public void onProgress(final int c) { runOnUiThread(() -> { if (loaderDlg != null) loaderDlg.setMessage("Сканирую папки: " + c + "..."); }); }
+            public void onProgress(final int c) { runOnUiThread(() -> { if (catOverlay != null) catOverlay.setCount(c); }); }
             public void onComplete(final List<ComicItem> items) {
-                runOnUiThread(() -> { if (loaderDlg != null && loaderDlg.isShowing()) loaderDlg.dismiss(); applyLoadedData(items); });
+                runOnUiThread(() -> {
+                    applyLoadedData(items);
+                    if (catOverlay != null) {
+                        if (items.isEmpty()) {
+                            final CatScanOverlay ov = catOverlay;
+                            catOverlay = null;
+                            ov.showEmpty();
+                            ov.postDelayed(() -> { ov.stop(); deck.removeView(ov); }, 1500);
+                        } else {
+                            catOverlay.stop(); deck.removeView(catOverlay); catOverlay = null;
+                        }
+                    }
+                });
             }
         });
     }
@@ -276,7 +318,12 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
             return a.name.compareToIgnoreCase(b.name);
         });
         for (final TagItem t : vis) {
-            TextView sp = CatalogModals.tagChip(this, t.name + " (" + t.count + ")", t.type, selectedTags.contains(t.raw), false);
+            boolean isSel = selectedTags.contains(t.raw);
+            String cntStr = " (" + t.count + ")";
+            android.text.SpannableString ss = new android.text.SpannableString(t.name + cntStr);
+            ss.setSpan(new android.text.style.ForegroundColorSpan(isSel ? 0xFF333333 : 0xFF8E8E93), t.name.length(), ss.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            TextView sp = CatalogModals.tagChip(this, "", t.type, isSel, false);
+            sp.setText(ss);
             sp.setOnClickListener(v -> { if (selectedTags.contains(t.raw)) selectedTags.remove(t.raw); else selectedTags.add(t.raw); renderTagsCloud(); filterAndRender(); });
             tagsBox.addView(sp);
         }
@@ -324,11 +371,11 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
 
     private LinearLayout buildStaticGrid(List<ComicItem> items) {
         LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
-        int sw = getResources().getDisplayMetrics().widthPixels, gap = UiKit.dp(this, 1);
-        int cw = Math.max(1, (sw - gap * (curCols + 1)) / curCols), ch = (int)(cw * 1.5f);
-        for (int i = 0; i < items.size(); i += curCols) {
+        int cols = activeCols(), sw = screenW(), gap = UiKit.dp(this, 1);
+        int cw = Math.max(1, (sw - gap * (cols + 1)) / cols), ch = (int)(cw * 1.5f);
+        for (int i = 0; i < items.size(); i += cols) {
             LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL); row.setPadding(gap, 0, gap, gap);
-            for (int c = 0; c < curCols; c++) {
+            for (int c = 0; c < cols; c++) {
                 int idx = i + c; if (idx >= items.size()) break;
                 final ComicItem it = items.get(idx); TileView tv = new TileView(this); tv.setTag(it.path);
                 tv.bind(it, favSet.contains(it.path), todoSet.contains(it.path));
@@ -350,18 +397,18 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         for (ComicItem c : allComics) if (grp.path.equals(c.parentPath)) children.add(c);
         Collections.sort(children, (a, b) -> a.isGroup != b.isGroup ? (a.isGroup ? -1 : 1) : a.folder.compareToIgnoreCase(b.folder));
 
-        final GridView subGrid = makeGridView(curSubCols);
-        int hh = UiKit.dp(this, 46);
-        subGrid.setPadding(UiKit.dp(this, 1), hh, UiKit.dp(this, 1), UiKit.dp(this, 2));
+        final GridView subGrid = makeGridView(activeSubCols());
+        int topIn = UiKit.getTopInset(this), hh = UiKit.dp(this, 46) + topIn;
+        subGrid.setPadding(UiKit.dp(this, 1), hh, UiKit.dp(this, 1), UiKit.dp(this, 4) + UiKit.getBottomInset(this));
         subGrid.setClipToPadding(false);
-        final CatalogAdapter subAdp = new CatalogAdapter(children, curSubCols);
+        final CatalogAdapter subAdp = new CatalogAdapter(children, activeSubCols());
         activeSubGroup = grp; activeSubChildren = children; activeSubAdapter = subAdp;
         subGrid.setAdapter(subAdp);
         attachGridClicks(subGrid, children);
         subRoot.addView(subGrid, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout hdr = new LinearLayout(this); hdr.setGravity(Gravity.CENTER_VERTICAL);
-        hdr.setBackgroundColor(ThemeManager.get().panelBg); hdr.setPadding(UiKit.dp(this, 8), 0, UiKit.dp(this, 8), 0);
+        hdr.setBackgroundColor(ThemeManager.get().panelBg); hdr.setPadding(UiKit.dp(this, 8), UiKit.getTopInset(this), UiKit.dp(this, 8), 0);
         UiKit.TablerIconView backIc = new UiKit.TablerIconView(this, UiKit.TablerIconView.BACK);
         backIc.setState(Color.WHITE, false, false); backIc.setOnClickListener(v -> deck.pop(true));
         hdr.addView(backIc, new LinearLayout.LayoutParams(UiKit.dp(this, 36), UiKit.dp(this, 36)));
@@ -370,7 +417,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         title.setTextSize(14f); title.setSingleLine(true); title.setEllipsize(TextUtils.TruncateAt.END);
         hdr.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        final TextView scBtn = ddButton(curSubCols + " ▾");
+        final TextView scBtn = ddButton(activeSubCols() + " ▾");
         scBtn.setOnClickListener(v -> {
             PopupWindow pw = new PopupWindow(this); LinearLayout box = makePopupBox();
             for (int c = 3; c <= 6; c++) {
@@ -434,6 +481,18 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         while (deck.getDepth() > 1) deck.pop(false);
         selectedTags.clear(); selectedTags.add(raw); renderTagsCloud(); filterAndRender(); mainGrid.setSelection(0);
     }
+    @Override public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        deck.postDelayed(() -> {
+            int cols = activeCols();
+            if (colsBtn != null) colsBtn.setText(cols + " ▾");
+            if (mainGrid != null) mainGrid.setNumColumns(cols);
+            if (mainAdapter != null) mainAdapter.setCols(cols);
+            if ("path".equals(curSort)) filterAndRender();
+            if (activeSubAdapter != null) activeSubAdapter.setCols(activeSubCols());
+        }, 60);
+    }
+
     @Override public void onBackPressed() {
         if (isExternalView) { if (activeAlbum != null) activeAlbum.cleanup(); finish(); overridePendingTransition(0, 0); return; }
         if (!deck.pop(true)) super.onBackPressed();
@@ -513,9 +572,17 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
     }
     private void showColsMenu(View anchor, boolean sub) {
         PopupWindow pw = new PopupWindow(this); LinearLayout box = makePopupBox();
-        for (int c = 3; c <= 6; c++) {
-            final int val = c; TextView tv = popupItem(val + " в ряд", val == curCols);
-            tv.setOnClickListener(v -> { pw.dismiss(); curCols = val; colsBtn.setText(val + " ▾"); getSharedPreferences("ComicPrefs", MODE_PRIVATE).edit().putInt("nj_cols", val).apply(); mainGrid.setNumColumns(val); mainAdapter.setCols(val); if ("path".equals(curSort)) filterAndRender(); });
+        boolean land = isLand();
+        int minC = land ? 4 : 3, maxC = land ? 8 : 6, curV = activeCols();
+        for (int c = minC; c <= maxC; c++) {
+            final int val = c; TextView tv = popupItem(val + " в ряд", val == curV);
+            tv.setOnClickListener(v -> {
+                pw.dismiss();
+                if (land) getSharedPreferences("ComicPrefs", MODE_PRIVATE).edit().putInt("nj_cols_land", val).apply();
+                else { curCols = val; getSharedPreferences("ComicPrefs", MODE_PRIVATE).edit().putInt("nj_cols", val).apply(); }
+                colsBtn.setText(val + " ▾"); mainGrid.setNumColumns(val); mainAdapter.setCols(val);
+                if ("path".equals(curSort)) filterAndRender();
+            });
             box.addView(tv);
         }
         showPopup(pw, box, anchor);
@@ -556,7 +623,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
     private class CatalogAdapter extends BaseAdapter {
         private final List<ComicItem> data; private int cw, ch;
         CatalogAdapter(List<ComicItem> d, int cols) { data = d; setCols(cols); }
-        void setCols(int cols) { int sw = getResources().getDisplayMetrics().widthPixels; cw = Math.max(1, (sw - UiKit.dp(MainActivity.this, cols + 1)) / cols); ch = (int)(cw * 1.5f); notifyDataSetChanged(); }
+        void setCols(int cols) { int sw = screenW(); cw = Math.max(1, (sw - UiKit.dp(MainActivity.this, cols + 1)) / cols); ch = (int)(cw * 1.5f); notifyDataSetChanged(); }
         public int getCount() { return data.size(); }
         public Object getItem(int i) { return data.get(i); }
         public long getItemId(int i) { return i; }

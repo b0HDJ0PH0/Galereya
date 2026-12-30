@@ -1,4 +1,9 @@
-package com.comic.catalognj;
+package ru.hen.tai.screens;
+
+import ru.hen.tai.data.*;
+import ru.hen.tai.ui.*;
+import ru.hen.tai.screens.*;
+
 
 import android.app.*;
 import android.content.*;
@@ -91,22 +96,30 @@ public class AlbumScreen {
     }
 
     public void open(boolean animate) {
-        if (albumPath != null) {
-            File target = new File(albumPath);
-            if (target.isFile() && target.getName().toLowerCase().endsWith(".cbz")) loadCbz(target);
-            else loadFiles(target, false);
-        }
-        Collections.sort(pages, (a, b) -> a.sortKey.compareToIgnoreCase(b.sortKey));
-
         buildGridScreen();
         if (Build.VERSION.SDK_INT < 31) initAvifDecoder();
         deck.push(gridRoot, animate);
-
-        if (initialFileName != null && !pages.isEmpty()) {
-            int idx = 0;
-            for (int i = 0; i < pages.size(); i++) if (pages.get(i).sortKey.equalsIgnoreCase(initialFileName)) { idx = i; break; }
-            openReaderScreen(idx, false);
-        }
+        if (!pool.isShutdown()) pool.execute(() -> {
+            final List<PageItem> loaded = new ArrayList<>();
+            if (albumPath != null) {
+                File target = new File(albumPath);
+                if (target.isFile() && target.getName().toLowerCase().endsWith(".cbz")) loadCbzInto(target, loaded);
+                else loadFilesInto(target, false, loaded);
+            }
+            Collections.sort(loaded, (x, y) -> x.sortKey.compareToIgnoreCase(y.sortKey));
+            ui.post(() -> {
+                if (pool.isShutdown()) return;
+                pages.clear();
+                pages.addAll(loaded);
+                if (gridCounter != null) gridCounter.setText(String.valueOf(pages.size()));
+                if (gridAdp != null) gridAdp.notifyDataSetChanged();
+                if (initialFileName != null && !pages.isEmpty()) {
+                    int idx = 0;
+                    for (int i = 0; i < pages.size(); i++) if (pages.get(i).sortKey.equalsIgnoreCase(initialFileName)) { idx = i; break; }
+                    openReaderScreen(idx, false);
+                }
+            });
+        });
     }
 
     public boolean isReaderTop() { return readerOpened; }
@@ -121,7 +134,8 @@ public class AlbumScreen {
         ComicRepo.cleanDir(new File(act.getCacheDir(), "avif_tmp"));
     }
 
-    private void loadCbz(File cbz) {
+    private void loadCbz(File cbz) { loadCbzInto(cbz, pages); }
+    private void loadCbzInto(File cbz, List<PageItem> dst) {
         try {
             cbzZip = new ZipFile(cbz);
             Enumeration<? extends ZipEntry> en = cbzZip.entries();
@@ -129,31 +143,32 @@ public class AlbumScreen {
                 ZipEntry ze = en.nextElement();
                 if (!ze.isDirectory() && ComicRepo.isImg(ze.getName())) {
                     String n = ze.getName(), base = n.contains("/") ? n.substring(n.lastIndexOf('/') + 1) : n;
-                    pages.add(new PageItem(cbz, n, base));
+                    dst.add(new PageItem(cbz, n, base));
                 }
             }
         } catch (Exception ignored) {}
     }
 
-    private void loadFiles(File dir, boolean rec) {
+    private void loadFiles(File dir, boolean rec) { loadFilesInto(dir, rec, pages); }
+    private void loadFilesInto(File dir, boolean rec, List<PageItem> dst) {
         File[] fs = dir.listFiles(); if (fs == null) return;
         Arrays.sort(fs, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
         List<File> subs = new ArrayList<>();
         for (File f : fs) {
             if (f.isDirectory()) subs.add(f);
-            else if (f.isFile() && ComicRepo.isImg(f.getName())) pages.add(new PageItem(f, null, f.getName()));
+            else if (f.isFile() && ComicRepo.isImg(f.getName())) dst.add(new PageItem(f, null, f.getName()));
         }
-        if (pages.isEmpty() && !rec) for (File s : subs) loadFiles(s, true);
+        if (dst.isEmpty() && !rec) for (File s : subs) loadFilesInto(s, true, dst);
     }
 
     private void buildGridScreen() {
         gridRoot = new FrameLayout(act);
-        int hh = UiKit.dp(act, 46);
+        int topIn = UiKit.getTopInset(act), hh = UiKit.dp(act, 46) + topIn;
         gridView = new GridView(act);
         gridView.setNumColumns(numCols);
         gridView.setHorizontalSpacing(UiKit.dp(act, 1));
         gridView.setVerticalSpacing(UiKit.dp(act, 1));
-        gridView.setPadding(UiKit.dp(act, 1), hh, UiKit.dp(act, 1), UiKit.dp(act, 2));
+        gridView.setPadding(UiKit.dp(act, 1), hh, UiKit.dp(act, 1), UiKit.dp(act, 4) + UiKit.getBottomInset(act));
         gridView.setClipToPadding(false);
         gridView.setBackgroundColor(Color.TRANSPARENT);
         gridView.setCacheColorHint(Color.TRANSPARENT);
@@ -173,7 +188,7 @@ public class AlbumScreen {
         gridHeader = new LinearLayout(act);
         gridHeader.setGravity(Gravity.CENTER_VERTICAL);
         gridHeader.setBackgroundColor(ThemeManager.get().panelBg);
-        gridHeader.setPadding(UiKit.dp(act, 8), 0, UiKit.dp(act, 8), 0);
+        gridHeader.setPadding(UiKit.dp(act, 8), topIn, UiKit.dp(act, 8), 0);
 
         UiKit.TablerIconView backIc = new UiKit.TablerIconView(act, UiKit.TablerIconView.BACK);
         backIc.setState(Color.WHITE, false, false);
@@ -200,7 +215,7 @@ public class AlbumScreen {
         attachScrollHide(gridView, gridHeader);
     }
     private void openReaderScreen(int pos, boolean animate) {
-        int hh = UiKit.dp(act, 46);
+        int topIn = UiKit.getTopInset(act), hh = UiKit.dp(act, 46) + topIn;
         readerRoot = new FrameLayout(act);
         zoomBox = new ZoomLayout(act);
         readerList = new ListView(act);
@@ -223,7 +238,7 @@ public class AlbumScreen {
         readerHeader = new LinearLayout(act);
         readerHeader.setGravity(Gravity.CENTER_VERTICAL);
         readerHeader.setBackgroundColor(ThemeManager.get().panelBg);
-        readerHeader.setPadding(UiKit.dp(act, 8), 0, UiKit.dp(act, 8), 0);
+        readerHeader.setPadding(UiKit.dp(act, 8), topIn, UiKit.dp(act, 8), 0);
 
         UiKit.TablerIconView backIc = new UiKit.TablerIconView(act, UiKit.TablerIconView.BACK);
         backIc.setState(Color.WHITE, false, false);
@@ -412,7 +427,7 @@ public class AlbumScreen {
                                         FileOutputStream fos = new FileOutputStream(new File(cd, Math.abs(t.key.hashCode()) + ".jpg"));
                                         fos.write(raw); fos.close(); trimAvifCache(cd);
                                     }
-                                    BitmapFactory.Options o = new BitmapFactory.Options(); o.inPreferredConfig = Bitmap.Config.ARGB_8888;
+                                    BitmapFactory.Options o = new BitmapFactory.Options(); o.inPreferredConfig = CoverLoader.use32Bit ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
                                     Bitmap dec = BitmapFactory.decodeByteArray(raw, 0, raw.length, o);
                                     final Bitmap bmp = (dec != null && t.fw && cropBorders) ? autoCropBitmap(dec) : dec;
                                     if (bmp != null) { memCache.put(t.key, bmp); ui.post(() -> { if (t.key.equals(t.iv.getTag())) applyBitmap(t.iv, bmp, t.fw); }); }
@@ -490,7 +505,7 @@ public class AlbumScreen {
                 else BitmapFactory.decodeFile(item.file.getAbsolutePath(), o);
                 if (o.outWidth <= 0 || o.outHeight <= 0) return;
                 int s = 1; while ((o.outWidth / s) > tw * 1.4) s *= 2;
-                o.inJustDecodeBounds = false; o.inSampleSize = s; o.inPreferredConfig = Bitmap.Config.ARGB_8888;
+                o.inJustDecodeBounds = false; o.inSampleSize = s; o.inPreferredConfig = CoverLoader.use32Bit ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
                 Bitmap tmp = (item.entryName != null && cbzZip != null) ? decodeZip(item.entryName, o) : BitmapFactory.decodeFile(item.file.getAbsolutePath(), o);
                 if (tmp == null && s > 1) { o.inSampleSize = 1; tmp = (item.entryName != null && cbzZip != null) ? decodeZip(item.entryName, o) : BitmapFactory.decodeFile(item.file.getAbsolutePath(), o); }
                 if (tmp != null && fw && cropBorders) tmp = autoCropBitmap(tmp);

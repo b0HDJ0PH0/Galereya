@@ -1,4 +1,9 @@
-package com.comic.catalognj;
+package ru.hen.tai.data;
+
+import ru.hen.tai.data.*;
+import ru.hen.tai.ui.*;
+import ru.hen.tai.screens.*;
+
 import android.content.*;
 import android.graphics.*;
 import android.text.TextUtils;
@@ -51,7 +56,7 @@ public class ComicRepo {
     public String getPathsJson() {
         String raw = prefs.getString("paths_json", "");
         if (!raw.isEmpty()) return raw;
-        try { JSONArray a = new JSONArray(); JSONObject o = new JSONObject(); o.put("path", "/storage/emulated/0/Comics"); o.put("enabled", true); a.put(o); return a.toString(); } catch (Exception e) { return "[]"; }
+        try { JSONArray a = new JSONArray(); JSONObject o = new JSONObject(); o.put("path", "/storage/emulated/0/Download"); o.put("enabled", true); a.put(o); return a.toString(); } catch (Exception e) { return "[]"; }
     }
     public void savePathsJson(String json) { prefs.edit().putString("paths_json", json).apply(); }
     public String getCacheStats() {
@@ -162,7 +167,7 @@ public class ComicRepo {
             while (en.hasMoreElements()) {
                 ZipEntry ze = en.nextElement(); if (ze.isDirectory()) continue;
                 String n = ze.getName(), low = n.toLowerCase();
-                if (isImg(low)) imgs.add(n); else if (low.endsWith("comicinfo.xml")) xmlEntry = ze;
+                if (isImg(low)) imgs.add(n); else if (low.endsWith(".xml") && (low.contains("comic") || low.contains("info"))) xmlEntry = ze;
             }
             if (imgs.isEmpty() && xmlEntry == null) return false;
             Collections.sort(imgs, String::compareToIgnoreCase);
@@ -288,20 +293,85 @@ public class ComicRepo {
         sb.append("</ComicInfo>\n");
         FileOutputStream fos = new FileOutputStream(xmlFile); fos.write(sb.toString().getBytes("UTF-8")); fos.close();
     }
+    public String buildTagsXmlString(String title, List<String> tags) {
+        List<String> g = new ArrayList<>(), w = new ArrayList<>(), p = new ArrayList<>();
+        for (String t : tags) {
+            if (t.startsWith("g:")) g.add(t.substring(2));
+            else if (t.startsWith("w:")) w.add(t.substring(2));
+            else if (t.startsWith("p:")) p.add(t.substring(2));
+        }
+        StringBuilder sb = new StringBuilder("<?xml version='1.0' encoding='UTF-8' ?>\n<ComicInfo>\n <Title>").append(escXml(title)).append("</Title>\n");
+        if (!g.isEmpty()) sb.append(" <Genre>").append(escXml(TextUtils.join(", ", g))).append("</Genre>\n");
+        if (!w.isEmpty()) sb.append(" <Writer>").append(escXml(TextUtils.join(", ", w))).append("</Writer>\n");
+        if (!p.isEmpty()) sb.append(" <Penciller>").append(escXml(TextUtils.join(", ", p))).append("</Penciller>\n");
+        sb.append("</ComicInfo>\n");
+        return sb.toString();
+    }
+
+    public boolean writeTagsToCbz(File cbzFile, String title, List<String> tags) {
+        File tmp = new File(cbzFile.getParentFile(), cbzFile.getName() + ".tmp_xml");
+        try {
+            ZipFile zf = new ZipFile(cbzFile);
+            ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(tmp));
+            Enumeration<? extends ZipEntry> en = zf.entries();
+            byte[] buf = new byte[16384];
+            while (en.hasMoreElements()) {
+                ZipEntry ze = en.nextElement();
+                String low = ze.getName().toLowerCase();
+                if (!ze.isDirectory() && low.endsWith(".xml") && (low.contains("comic") || low.contains("info"))) continue;
+                ZipEntry outZe = new ZipEntry(ze.getName());
+                outZe.setTime(ze.getTime());
+                if (ze.getMethod() == ZipEntry.STORED && ze.getSize() >= 0 && ze.getCrc() >= 0) {
+                    outZe.setMethod(ZipEntry.STORED);
+                    outZe.setSize(ze.getSize());
+                    outZe.setCompressedSize(ze.getCompressedSize());
+                    outZe.setCrc(ze.getCrc());
+                }
+                zos.putNextEntry(outZe);
+                if (!ze.isDirectory()) {
+                    InputStream is = zf.getInputStream(ze);
+                    int r; while ((r = is.read(buf)) != -1) zos.write(buf, 0, r);
+                    is.close();
+                }
+                zos.closeEntry();
+            }
+            ZipEntry xmlZe = new ZipEntry("ComicInfo.xml");
+            byte[] xmlBytes = buildTagsXmlString(title, tags).getBytes("UTF-8");
+            zos.putNextEntry(xmlZe);
+            zos.write(xmlBytes);
+            zos.closeEntry();
+            zos.close();
+            zf.close();
+            if (cbzFile.delete() && tmp.renameTo(cbzFile)) return true;
+        } catch (Exception ignored) {}
+        if (tmp.exists()) tmp.delete();
+        return false;
+    }
+
     public boolean updateItemTags(ComicItem item, List<String> newTags) {
         try {
-            File target = new File(item.path), xml = null; String title = target.getName();
+            File target = new File(item.path);
+            String title = target.getName();
             if (target.exists() && target.isDirectory()) {
+                File xml = null;
                 File[] fs = target.listFiles();
                 if (fs != null) for (File f : fs) { String low = f.getName().toLowerCase(); if (low.endsWith(".xml") && (low.contains("comic") || low.contains("info"))) { xml = f; break; } }
                 if (xml == null) xml = new File(target, "comickinfo_custom.xml");
-            } else if (target.exists() && target.isFile()) { title = stripCbz(target.getName()); xml = new File(target.getParentFile(), title + ".xml"); }
-            if (xml != null) writeTagsXmlFile(xml, title, newTags);
+                writeTagsXmlFile(xml, title, newTags);
+            } else if (target.exists() && target.isFile() && target.getName().toLowerCase().endsWith(".cbz")) {
+                title = stripCbz(target.getName());
+                if (!writeTagsToCbz(target, title, newTags)) return false;
+                File sideXml = new File(target.getParentFile(), title + ".xml");
+                if (sideXml.exists()) sideXml.delete();
+            }
             item.tags = new ArrayList<>(newTags);
-            List<ComicItem> list = loadCache(); for (ComicItem it : list) if (item.path.equals(it.path)) it.tags = new ArrayList<>(newTags); saveCache(list);
+            List<ComicItem> list = loadCache();
+            for (ComicItem it : list) if (item.path.equals(it.path)) it.tags = new ArrayList<>(newTags);
+            saveCache(list);
             return true;
         } catch (Exception e) { return false; }
     }
+
     public int overwriteCustomXmlMulti(String dirPath, String gRaw, String wRaw, String pRaw) {
         File root = new File(dirPath.trim()); if (!root.exists() || !root.isDirectory()) return 0;
         List<String> tags = new ArrayList<>();

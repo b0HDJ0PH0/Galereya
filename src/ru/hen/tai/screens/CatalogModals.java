@@ -1,4 +1,9 @@
-package com.comic.catalognj;
+package ru.hen.tai.screens;
+
+import ru.hen.tai.data.*;
+import ru.hen.tai.ui.*;
+import ru.hen.tai.screens.*;
+
 
 import android.app.*;
 import android.content.*;
@@ -56,11 +61,11 @@ public class CatalogModals {
                 row.setPadding(UiKit.dp(ctx, 6), UiKit.dp(ctx, 6), UiKit.dp(ctx, 6), UiKit.dp(ctx, 6));
                 LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
                 rlp.bottomMargin = UiKit.dp(ctx, 6);
-
-                CheckBox check = new CheckBox(ctx);
-                check.setChecked(it.optBoolean("enabled", true));
-                check.setOnCheckedChangeListener((b, v) -> { try { it.put("enabled", v); } catch (Exception ignored) {} rebuild[0].run(); });
-                row.addView(check);
+            UiKit.SquareCheckView check = new UiKit.SquareCheckView(ctx); check.setChecked(it.optBoolean("enabled", true));
+            check.setOnCheckChange(v -> { try { it.put("enabled", v); } catch (Exception ignored) {} rebuild[0].run(); });
+            LinearLayout.LayoutParams cklp = new LinearLayout.LayoutParams(UiKit.dp(ctx, 24), UiKit.dp(ctx, 24));
+            cklp.rightMargin = UiKit.dp(ctx, 8);
+            row.addView(check, cklp);
 
                 TextView tv = new TextView(ctx);
                 tv.setText(it.optString("path", ""));
@@ -123,6 +128,41 @@ public class CatalogModals {
         LinearLayout.LayoutParams crLp = new LinearLayout.LayoutParams(-1, -2);
         crLp.bottomMargin = UiKit.dp(ctx, 12);
         box.addView(cacheRow, crLp);
+
+        final android.content.SharedPreferences prefs = ctx.getSharedPreferences("ComicPrefs", Context.MODE_PRIVATE);
+        LinearLayout swBox = new LinearLayout(ctx); swBox.setOrientation(LinearLayout.VERTICAL);
+        swBox.setBackground(UiKit.boxBg(0xFF141414, 0xFF333333, 1, UiKit.dp(ctx, 6)));
+        swBox.setPadding(UiKit.dp(ctx, 10), UiKit.dp(ctx, 8), UiKit.dp(ctx, 10), UiKit.dp(ctx, 8));
+
+        LinearLayout r32 = new LinearLayout(ctx); r32.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t32 = new TextView(ctx); t32.setText("32-битный цвет (ARGB_8888)"); t32.setTextColor(0xFFDDDDDD); t32.setTextSize(12f);
+        r32.addView(t32, new LinearLayout.LayoutParams(0, -2, 1f));
+        MorphIconSwitch sw32 = new MorphIconSwitch(ctx);
+        sw32.setChecked(prefs.getBoolean("nj_32bit", true));
+        sw32.setOnCheckedChangeListener((v, ch) -> {
+            prefs.edit().putBoolean("nj_32bit", ch).apply();
+            CoverLoader.use32Bit = ch;
+            CoverLoader.clearMem();
+            cb.onDataChanged();
+        });
+        r32.addView(sw32, new LinearLayout.LayoutParams(UiKit.dp(ctx, 54), UiKit.dp(ctx, 28)));
+        swBox.addView(r32);
+
+        LinearLayout rWide = new LinearLayout(ctx); rWide.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rwLp = new LinearLayout.LayoutParams(-1, -2); rwLp.topMargin = UiKit.dp(ctx, 8);
+        TextView tWide = new TextView(ctx); tWide.setText("Wide Color Gamut (широкий охват)"); tWide.setTextColor(0xFFDDDDDD); tWide.setTextSize(12f);
+        rWide.addView(tWide, new LinearLayout.LayoutParams(0, -2, 1f));
+        MorphIconSwitch swWide = new MorphIconSwitch(ctx);
+        swWide.setChecked(prefs.getBoolean("nj_wide_color", true));
+        swWide.setOnCheckedChangeListener((v, ch) -> {
+            prefs.edit().putBoolean("nj_wide_color", ch).apply();
+            if (ctx instanceof android.app.Activity) UiKit.applyColorMode((android.app.Activity) ctx);
+        });
+        rWide.addView(swWide, new LinearLayout.LayoutParams(UiKit.dp(ctx, 54), UiKit.dp(ctx, 28)));
+        swBox.addView(rWide, rwLp);
+
+        LinearLayout.LayoutParams swBoxLp = new LinearLayout.LayoutParams(-1, -2); swBoxLp.bottomMargin = UiKit.dp(ctx, 12);
+        box.addView(swBox, swBoxLp);
 
         LinearLayout btns = new LinearLayout(ctx);
         TextView bCancel = actionBtn(ctx, "Отмена", 0xFF333333, 0xFFCCCCCC);
@@ -389,12 +429,26 @@ public class CatalogModals {
             setMeasuredDimension(w, y + rowH + getPaddingBottom());
         }
         @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
-            int w = r - l, gap = UiKit.dp(getContext(), 5), x = getPaddingLeft(), y = getPaddingTop(), rowH = 0;
-            for (int i = 0; i < getChildCount(); i++) {
-                View ch = getChildAt(i); if (ch.getVisibility() == GONE) continue;
-                int cw = ch.getMeasuredWidth(), chh = ch.getMeasuredHeight();
-                if (x + cw > w - getPaddingRight() && x > getPaddingLeft()) { x = getPaddingLeft(); y += rowH + gap; rowH = 0; }
-                ch.layout(x, y, x + cw, y + chh); x += cw + gap; rowH = Math.max(rowH, chh);
+            int w = r - l, gap = UiKit.dp(getContext(), 5), padL = getPaddingLeft(), padR = getPaddingRight();
+            int avail = Math.max(1, w - padL - padR), y = getPaddingTop(), n = getChildCount();
+            int rowStart = 0, rowW = 0, rowH = 0;
+            for (int i = 0; i <= n; i++) {
+                View ch = (i < n) ? getChildAt(i) : null;
+                if (ch != null && ch.getVisibility() == GONE) continue;
+                int cw = (ch != null) ? ch.getMeasuredWidth() : 0;
+                int chh = (ch != null) ? ch.getMeasuredHeight() : 0;
+                int nextW = (rowW == 0) ? cw : (rowW + gap + cw);
+                if (ch == null || (rowW > 0 && nextW > avail)) {
+                    int x = padL + Math.max(0, (avail - rowW) / 2);
+                    for (int j = rowStart; j < i; j++) {
+                        View rv = getChildAt(j);
+                        if (rv.getVisibility() == GONE) continue;
+                        rv.layout(x, y, x + rv.getMeasuredWidth(), y + rv.getMeasuredHeight());
+                        x += rv.getMeasuredWidth() + gap;
+                    }
+                    y += rowH + gap; rowStart = i; rowW = 0; rowH = 0;
+                }
+                if (ch != null) { rowW = (rowW == 0) ? cw : (rowW + gap + cw); rowH = Math.max(rowH, chh); }
             }
         }
     }

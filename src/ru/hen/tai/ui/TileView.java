@@ -1,4 +1,9 @@
-package com.comic.catalognj;
+package ru.hen.tai.ui;
+
+import ru.hen.tai.data.*;
+import ru.hen.tai.ui.*;
+import ru.hen.tai.screens.*;
+
 
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
@@ -9,7 +14,7 @@ import android.widget.*;
 
 public class TileView extends FrameLayout {
     private final ImageView img;
-    private final TextView fallback;
+    private final TextView fallback, cbzBadge;
     private final LinearLayout badges;
     private final UiKit.TablerIconView heartBadge, todoBadge;
     private GradientDrawable bgNorm, bgGold;
@@ -49,6 +54,17 @@ public class TileView extends FrameLayout {
             else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) resetPress();
             return false;
         });
+        cbzBadge = new TextView(c);
+        cbzBadge.setText("CBZ");
+        cbzBadge.setBackgroundColor(0xB8000000);
+        cbzBadge.setTextColor(0xFFCCCCCC);
+        cbzBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        cbzBadge.setPadding(UiKit.dp(c, 4), UiKit.dp(c, 1), UiKit.dp(c, 4), UiKit.dp(c, 1));
+        cbzBadge.setVisibility(GONE);
+        LayoutParams clp = new LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+        clp.setMargins(0, 0, UiKit.dp(c, 2), UiKit.dp(c, 2));
+        addView(cbzBadge, clp);
+
         LayoutParams blp = new LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
         blp.setMargins(UiKit.dp(c, 4), UiKit.dp(c, 4), 0, 0);
         addView(badges, blp);
@@ -71,6 +87,7 @@ public class TileView extends FrameLayout {
         int pad = it.isGroup ? UiKit.dp(getContext(), 1.5f) : 0;
         setPadding(pad, pad, pad, pad);
         updateBadges(isFav, isTodo);
+        cbzBadge.setVisibility(it.isCbz ? VISIBLE : GONE);
 
         fallback.setText(it.folder);
         if ((it.cover != null && !it.cover.isEmpty()) || (it.orig != null && !it.orig.isEmpty())) {

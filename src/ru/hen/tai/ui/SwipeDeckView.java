@@ -1,4 +1,9 @@
-package com.comic.catalognj;
+package ru.hen.tai.ui;
+
+import ru.hen.tai.data.*;
+import ru.hen.tai.ui.*;
+import ru.hen.tai.screens.*;
+
 import android.content.Context;
 import android.graphics.*;
 import android.view.*;
@@ -27,10 +32,14 @@ public class SwipeDeckView extends FrameLayout {
         addView(v, new LayoutParams(-1, -1));
         stack.add(v);
         if (anim && getWidth() > 0) {
+            v.setLayerType(LAYER_TYPE_HARDWARE, null);
             v.setTranslationX(getWidth());
-            v.animate().translationX(0f).setDuration(200).withEndAction(() -> {
-                if (stack.size() > 1) stack.get(stack.size() - 2).setVisibility(GONE);
-            }).start();
+            v.animate().translationX(0f).setDuration(165)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f))
+                .withEndAction(() -> {
+                    v.setLayerType(LAYER_TYPE_NONE, null);
+                    if (stack.size() > 1) stack.get(stack.size() - 2).setVisibility(GONE);
+                }).start();
         } else {
             v.setTranslationX(0f);
             if (stack.size() > 1) stack.get(stack.size() - 2).setVisibility(GONE);
@@ -44,10 +53,14 @@ public class SwipeDeckView extends FrameLayout {
         under.setVisibility(VISIBLE);
         under.setTranslationX(0f);
         if (anim && getWidth() > 0) {
-            top.animate().translationX(getWidth()).setDuration(180).withEndAction(() -> {
-                removeView(top); curDx = 0; invalidate();
-                if (onPopListener != null) onPopListener.run();
-            }).start();
+            top.setLayerType(LAYER_TYPE_HARDWARE, null);
+            top.animate().translationX(getWidth()).setDuration(155)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f))
+                .withEndAction(() -> {
+                    top.setLayerType(LAYER_TYPE_NONE, null);
+                    removeView(top); curDx = 0; invalidate();
+                    if (onPopListener != null) onPopListener.run();
+                }).start();
         } else {
             removeView(top); curDx = 0; invalidate();
             if (onPopListener != null) onPopListener.run();

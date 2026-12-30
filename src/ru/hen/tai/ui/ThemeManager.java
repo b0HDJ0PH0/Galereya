@@ -1,4 +1,9 @@
-package com.comic.catalognj;
+package ru.hen.tai.ui;
+
+import ru.hen.tai.data.*;
+import ru.hen.tai.ui.*;
+import ru.hen.tai.screens.*;
+
 
 import android.content.*;
 import android.graphics.*;

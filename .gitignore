@@ -1,8 +1,7 @@
-build/obj/
-build/apk/
-build/gen/
-build/res.zip
-build/unsigned.apk
-build/debug.keystore
-lib/android.jar
+build/
+lib/
+DUMPS/
 *.apk
+plans.md
+project_code.txt
+ai_context.md

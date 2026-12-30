@@ -1,4 +1,9 @@
-package com.comic.catalognj;
+package ru.hen.tai.ui;
+
+import ru.hen.tai.data.*;
+import ru.hen.tai.ui.*;
+import ru.hen.tai.screens.*;
+
 
 import android.graphics.*;
 import android.os.*;
@@ -7,7 +12,7 @@ import android.widget.ImageView;
 import java.io.File;
 import java.util.concurrent.*;
 
-public class CoverLoader {
+public class CoverLoader { public static boolean use32Bit = true; public static void clearMem() { cache.evictAll(); }
     private static final LruCache<String, Bitmap> cache;
     private static final ExecutorService pool = Executors.newFixedThreadPool(4);
     private static final Handler ui = new Handler(Looper.getMainLooper());
@@ -67,7 +72,7 @@ public class CoverLoader {
             File f = new File(p);
             if (!f.exists()) return null;
             BitmapFactory.Options o = new BitmapFactory.Options();
-            o.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            o.inPreferredConfig = use32Bit ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
             return BitmapFactory.decodeFile(f.getAbsolutePath(), o);
         } catch (Exception e) { return null; }
     }
