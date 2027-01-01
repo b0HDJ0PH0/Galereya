@@ -40,6 +40,8 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
     private List<ComicItem> activeSubChildren;
     private CatScanOverlay catOverlay;
     private AlbumScreen activeAlbum;
+    private ExternalViewerScreen extViewer;
+    private long lastBackPressMs = 0L;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b); Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
@@ -382,7 +384,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
                 if (!selectedTags.isEmpty() && (c.isGroup || !c.tags.containsAll(selectedTags))) continue;
                 if (c.isGroup) fGrp.add(c); else fFld.add(c);
             }
-            if (selectedTags.isEmpty()) {
+            if (favOnly && selectedTags.isEmpty()) {
                 for (DbStore.FavPic fp : dbStore.getAllFavPics()) {
                     if (!albumQuery.isEmpty() && !fp.fileName.toLowerCase().contains(albumQuery)) continue;
                     ComicItem pi = new ComicItem();
@@ -442,9 +444,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         }
         pathScroll.setVisibility(View.GONE); mainGrid.setVisibility(View.VISIBLE);
         for (ComicItem c : allComics) {
-            if (!favOnly && !todoOnly && albumQuery.isEmpty() && c.isGroup) continue;
-            if (favOnly && !favSet.contains(c.path)) continue;
-            if (todoOnly && !todoSet.contains(c.path)) continue;
+            if (albumQuery.isEmpty() && c.isGroup) continue;
             if (!albumQuery.isEmpty() && !c.folder.toLowerCase().contains(albumQuery)) continue;
             if (!selectedTags.isEmpty() && (c.isGroup || !c.tags.containsAll(selectedTags))) continue;
             filtered.add(c);
@@ -612,7 +612,8 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
             if (mainGrid != null) mainGrid.setNumColumns(cols);
             if (mainAdapter != null) mainAdapter.setCols(cols);
             if ("path".equals(curSort) || (favOnly && "group_fav".equals(favSort))) filterAndRender();
-            if (activeSubAdapter != null) activeSubAdapter.setCols(activeSubCols()); if (activeAlbum != null) activeAlbum.onConfigChanged();
+            if (activeSubAdapter != null) activeSubAdapter.setCols(activeSubCols()); if (extViewer != null) extViewer.onConfigChanged();
+            if (activeAlbum != null) activeAlbum.onConfigChanged();
         }, 60);
     }
 

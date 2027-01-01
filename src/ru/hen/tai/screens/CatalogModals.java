@@ -231,7 +231,7 @@ public class CatalogModals {
         dlg.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         LinearLayout box = makeBox(ctx);
         box.addView(makeTitle(ctx, "Массово добавить теги в XML", Color.WHITE));
-        TextView sub = new TextView(ctx); sub.setText(dirPath); sub.setTextColor(0xFFAAAAAA); sub.setTextSize(12f);
+        TextView sub = new TextView(ctx); int[] st = repo.inspectXmlStats(dirPath); sub.setText(dirPath + "\nОригинальных XML (защищены): " + st[0] + " | custom.xml: " + st[1] + " | пустых: " + st[2]); sub.setTextColor(0xFFAAAAAA); sub.setTextSize(12f);
         sub.setPadding(0, 0, 0, UiKit.dp(ctx, 8)); box.addView(sub);
 
         final EditText eG = makeInput(ctx, "Жанр (через запятую)");
@@ -248,7 +248,7 @@ public class CatalogModals {
             final String g = eG.getText().toString(), w = eW.getText().toString(), p = eP.getText().toString();
             dlg.dismiss();
             new Thread(() -> {
-                int cnt = repo.overwriteCustomXmlMulti(dirPath, g, w, p);
+                int[] st2 = repo.inspectXmlStats(dirPath); int cnt = repo.overwriteCustomXmlMulti(dirPath, g, w, p, st2[1] == 0);
                 new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(ctx, "Обновлено XML: " + cnt, Toast.LENGTH_SHORT).show());
             }).start();
         });
