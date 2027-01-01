@@ -314,7 +314,7 @@ public class CatalogModals {
                     TextView tv = new TextView(ctx); tv.setText(pt.name); tv.setTextSize(12f); tv.setTextColor(act ? Color.BLACK : Color.WHITE);
                     tv.setOnClickListener(v -> { dlg.dismiss(); cb.onSelectSingleTag(raw); });
                     pill.addView(tv);
-                    TextView delX = new TextView(ctx); delX.setText(" ✕"); delX.setTextColor(0xFFFF6B6B); delX.setTextSize(12f); delX.setTypeface(null, Typeface.BOLD);
+                    TextView delX = new TextView(ctx); delX.setText("✕"); delX.setPadding(UiKit.dp(ctx, 8), UiKit.dp(ctx, 2), UiKit.dp(ctx, 4), UiKit.dp(ctx, 2)); delX.setTextColor(0xFFFF6B6B); delX.setTextSize(12f); delX.setTypeface(null, Typeface.BOLD);
                     delX.setOnClickListener(v -> { item.tags.remove(raw); repo.updateItemTags(item, item.tags); cb.onDataChanged(); render[0].run(); });
                     pill.addView(delX); flow.addView(pill);
                 }
@@ -439,7 +439,7 @@ public class CatalogModals {
                 int chh = (ch != null) ? ch.getMeasuredHeight() : 0;
                 int nextW = (rowW == 0) ? cw : (rowW + gap + cw);
                 if (ch == null || (rowW > 0 && nextW > avail)) {
-                    int x = padL + Math.max(0, (avail - rowW) / 2);
+                    int x = padL;
                     for (int j = rowStart; j < i; j++) {
                         View rv = getChildAt(j);
                         if (rv.getVisibility() == GONE) continue;

@@ -13,7 +13,7 @@ import android.view.*;
 import android.widget.*;
 
 public class TileView extends FrameLayout {
-    private final ImageView img;
+    private final ImageView img;private View glass;
     private final TextView fallback, cbzBadge;
     private final LinearLayout badges;
     private final UiKit.TablerIconView heartBadge, todoBadge;
@@ -50,8 +50,16 @@ public class TileView extends FrameLayout {
 
         setOnTouchListener((v, ev) -> {
             int a = ev.getActionMasked();
-            if (a == MotionEvent.ACTION_DOWN) { animate().scaleX(0.92f).scaleY(0.92f).setDuration(100).start(); postDelayed(this::resetPress, 160); }
-            else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) resetPress();
+            if (a == MotionEvent.ACTION_DOWN) {
+                animate().cancel();
+                animate().scaleX(0.965f).scaleY(0.965f).setDuration(85).start();
+                if (glass != null) { glass.animate().cancel(); glass.animate().alpha(1f).setDuration(85).start(); }
+                postDelayed(this::releaseAnim, 150);
+            } else if (a == MotionEvent.ACTION_MOVE) {
+                if (ev.getX() < 0 || ev.getY() < 0 || ev.getX() > getWidth() || ev.getY() > getHeight()) releaseAnim();
+            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                releaseAnim();
+            }
             return false;
         });
         cbzBadge = new TextView(c);
@@ -67,10 +75,11 @@ public class TileView extends FrameLayout {
 
         LayoutParams blp = new LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
         blp.setMargins(UiKit.dp(c, 4), UiKit.dp(c, 4), 0, 0);
-        addView(badges, blp);
+        addView(badges, blp); glass = new View(c); GradientDrawable gd = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x68FFFFFF, 0x24FFFFFF, 0x08FFFFFF}); gd.setStroke(UiKit.dp(getContext(), 1), 0x55FFFFFF); glass.setBackground(gd); glass.setAlpha(0f); addView(glass, new LayoutParams(-1, -1));
     }
 
-    public void resetPress() { animate().cancel(); setScaleX(1f); setScaleY(1f); }
+    private void releaseAnim() { animate().cancel(); animate().scaleX(1f).scaleY(1f).setDuration(110).start(); if (glass != null) { glass.animate().cancel(); glass.animate().alpha(0f).setDuration(110).start(); } }
+    public void resetPress() { animate().cancel(); setScaleX(1f); setScaleY(1f); if (glass != null) { glass.animate().cancel(); glass.setAlpha(0f); } }
     public void updateBadges(boolean isFav, boolean isTodo) {
         heartBadge.setVisibility(isFav ? VISIBLE : GONE);
         todoBadge.setVisibility(isTodo ? VISIBLE : GONE);

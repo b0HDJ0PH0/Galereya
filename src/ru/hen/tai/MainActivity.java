@@ -23,7 +23,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
     private List<ComicItem> allComics = new ArrayList<>(), filtered = new ArrayList<>();
     private List<TagItem> allTags = new ArrayList<>();
     private Set<String> selectedTags = new HashSet<>(), favSet = new HashSet<>(), todoSet = new HashSet<>();
-    private String curSort = "new", curTagType = "all", curTagSort = "pop", albumQuery = "", tagQuery = "";
+    private String curSort = "date_desc", curTagType = "all", curTagSort = "pop", albumQuery = "", tagQuery = "";
     private int curCols = 4, curSubCols = 3;
     private boolean favOnly = false, todoOnly = false, isExternalView = false;
 
@@ -42,7 +42,16 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
     private AlbumScreen activeAlbum;
 
     @Override protected void onCreate(Bundle b) {
-        super.onCreate(b);
+        super.onCreate(b); Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+            java.io.StringWriter sw = new java.io.StringWriter();
+            e.printStackTrace(new java.io.PrintWriter(sw));
+            Intent it = new Intent(this, CrashActivity.class);
+            it.putExtra("trace", sw.toString());
+            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            startActivity(it);
+            android.os.Process.killProcess(android.os.Process.myPid());
+            System.exit(10);
+        }); 
         setTaskDescription(new ActivityManager.TaskDescription("Галерея", null, 0xFF141414));
         if (Build.VERSION.SDK_INT >= 24) {
             try { Method m = StrictMode.class.getMethod("disableDeathOnFileUriExposure"); m.invoke(null); } catch (Exception ignored) {}
@@ -75,7 +84,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         SharedPreferences sp = getSharedPreferences("ComicPrefs", MODE_PRIVATE);
         curCols = sp.getInt("nj_cols", 4);
         curSubCols = sp.getInt("nj_sub_cols", 3);
-        curSort = sp.getString("nj_sort", "new");
+        curSort = normalizeSort(sp.getString("nj_sort", "date_desc"));
         favSet = repo.getStringSetPref("favorites_json");
         todoSet = repo.getStringSetPref("todo_json");
 
@@ -119,11 +128,11 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         albumSearch = makeSearchInput("Поиск папок...", UiKit.dp(this, 54));
         searchWrap.addView(albumSearch, new FrameLayout.LayoutParams(-1, -2));
 
-        clearAlbumBtn = new TextView(this); clearAlbumBtn.setText("✕"); clearAlbumBtn.setTextColor(0xFF888888);
+        clearAlbumBtn = new TextView(this); clearAlbumBtn.setText("✕"); clearAlbumBtn.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 8), UiKit.dp(this, 10), UiKit.dp(this, 8)); clearAlbumBtn.setTextColor(0xFF888888);
         clearAlbumBtn.setTextSize(14f); clearAlbumBtn.setVisibility(View.GONE);
         clearAlbumBtn.setOnClickListener(v -> albumSearch.setText(""));
         FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL | Gravity.END);
-        clp.rightMargin = UiKit.dp(this, 32); searchWrap.addView(clearAlbumBtn, clp);
+        clp.rightMargin = UiKit.dp(this, 22); searchWrap.addView(clearAlbumBtn, clp);
 
         countTv = new TextView(this); countTv.setText("0"); countTv.setTextColor(0xFFBBBBBB); countTv.setTextSize(11f);
         countTv.setTypeface(null, Typeface.BOLD);
@@ -176,7 +185,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         tagSearch.setOnFocusChangeListener((v, f) -> tagBoxWrap.setBackground(UiKit.boxBg(0xFF1E1E1E, f ? 0xA6FFD54F : 0xFF333333, 1, UiKit.dp(this, 6))));
         tagBoxWrap.addView(tagSearch, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        clearTagBtn = new TextView(this); clearTagBtn.setText("✕"); clearTagBtn.setTextColor(0xFF888888);
+        clearTagBtn = new TextView(this); clearTagBtn.setText("✕"); clearTagBtn.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 6), UiKit.dp(this, 6), UiKit.dp(this, 6)); clearTagBtn.setTextColor(0xFF888888);
         clearTagBtn.setTextSize(14f); clearTagBtn.setVisibility(View.GONE);
         clearTagBtn.setOnClickListener(v -> tagSearch.setText("")); tagBoxWrap.addView(clearTagBtn);
 
@@ -301,9 +310,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         chipsBox.removeAllViews();
         for (final String raw : new ArrayList<>(selectedTags)) {
             TagItem pt = TagItem.parse(raw);
-            TextView ch = CatalogModals.tagChip(this, pt.name + " ✕", pt.type, true, true);
-            ch.setTextSize(11f); ch.setPadding(UiKit.dp(this, 6), UiKit.dp(this, 2), UiKit.dp(this, 6), UiKit.dp(this, 2));
-            ch.setOnClickListener(v -> { selectedTags.remove(raw); renderTagsCloud(); filterAndRender(); });
+            LinearLayout ch = new LinearLayout(this); ch.setGravity(Gravity.CENTER_VERTICAL); ch.setBackground(UiKit.boxBg(ThemeManager.get().accent, ThemeManager.get().accent, 1, UiKit.dp(this, 14))); TextView ct = new TextView(this); ct.setText(pt.name); ct.setTextColor(Color.BLACK); ct.setTextSize(11f); ct.setTypeface(null, Typeface.BOLD); ct.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 3), UiKit.dp(this, 2), UiKit.dp(this, 3)); TextView cx = new TextView(this); cx.setText("✕"); cx.setTextColor(0xFF333333); cx.setTextSize(11f); cx.setTypeface(null, Typeface.BOLD); cx.setPadding(UiKit.dp(this, 6), UiKit.dp(this, 3), UiKit.dp(this, 8), UiKit.dp(this, 3)); ch.addView(ct); ch.addView(cx); ch.setOnClickListener(v -> { selectedTags.remove(raw); renderTagsCloud(); filterAndRender(); });
             chipsBox.addView(ch);
         }
         tagSearch.setHint(selectedTags.isEmpty() ? "Поиск тегов..." : "+ тег...");
@@ -351,12 +358,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
             if (!selectedTags.isEmpty() && (c.isGroup || !c.tags.containsAll(selectedTags))) continue;
             filtered.add(c);
         }
-        if ("new".equals(curSort)) Collections.sort(filtered, (a, b) -> Long.compare(b.mtime, a.mtime));
-        else if ("old".equals(curSort)) Collections.sort(filtered, (a, b) -> Long.compare(a.mtime, b.mtime));
-        else if ("file".equals(curSort)) Collections.sort(filtered, (a, b) -> Long.compare(b.fileMtime, a.fileMtime));
-        else if ("za".equals(curSort)) Collections.sort(filtered, (a, b) -> b.folder.compareToIgnoreCase(a.folder));
-        else if ("rnd".equals(curSort)) Collections.shuffle(filtered);
-        else Collections.sort(filtered, (a, b) -> a.folder.compareToIgnoreCase(b.folder));
+        if ("date_desc".equals(curSort)) Collections.sort(filtered, (a, b) -> Long.compare(b.mtime, a.mtime)); else if ("date_asc".equals(curSort)) Collections.sort(filtered, (a, b) -> Long.compare(a.mtime, b.mtime)); else if ("file_desc".equals(curSort)) Collections.sort(filtered, (a, b) -> Long.compare(b.fileMtime, a.fileMtime)); else if ("file_asc".equals(curSort)) Collections.sort(filtered, (a, b) -> Long.compare(a.fileMtime, b.fileMtime)); else if ("name_desc".equals(curSort)) Collections.sort(filtered, (a, b) -> b.folder.compareToIgnoreCase(a.folder)); else if ("rnd".equals(curSort)) Collections.shuffle(filtered); else Collections.sort(filtered, (a, b) -> a.folder.compareToIgnoreCase(b.folder));
         countTv.setText(String.valueOf(filtered.size()));
         mainAdapter.notifyDataSetChanged();
         mainGrid.setSelection(0);
@@ -489,10 +491,11 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
             if (mainGrid != null) mainGrid.setNumColumns(cols);
             if (mainAdapter != null) mainAdapter.setCols(cols);
             if ("path".equals(curSort)) filterAndRender();
-            if (activeSubAdapter != null) activeSubAdapter.setCols(activeSubCols());
+            if (activeSubAdapter != null) activeSubAdapter.setCols(activeSubCols()); if (activeAlbum != null) activeAlbum.onConfigChanged();
         }, 60);
     }
 
+    @Override protected void onStop() { super.onStop(); AlbumScreen.clearStickyBright(this); }
     @Override public void onBackPressed() {
         if (isExternalView) { if (activeAlbum != null) activeAlbum.cleanup(); finish(); overridePendingTransition(0, 0); return; }
         if (!deck.pop(true)) super.onBackPressed();
@@ -557,15 +560,26 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         int c = 0; for (TagItem t : allTags) if ("all".equals(curTagType) || curTagType.equals(t.type)) c++;
         tagTypeBtn.setText(l + "(" + c + ") ▾");
     }
-    private String sortLabel(String s) {
-        return "old".equals(s) ? "Старые" : ("file".equals(s) ? "По дате файлов" : ("az".equals(s) ? "А-Я" : ("za".equals(s) ? "Я-А" : ("rnd".equals(s) ? "Рандом" : ("path".equals(s) ? "По пути" : "Новые")))));
-    }
+    private String normalizeSort(String s) { if ("new".equals(s)) return "date_desc"; if ("old".equals(s)) return "date_asc"; if ("file".equals(s)) return "file_desc"; if ("az".equals(s)) return "name_asc"; if ("za".equals(s)) return "name_desc"; return s; }
+    private String sortLabel(String s) { if ("date_asc".equals(s)) return "По дате 🔺"; if ("file_desc".equals(s)) return "По картинке 🔻"; if ("file_asc".equals(s)) return "По картинке 🔺"; if ("name_asc".equals(s)) return "По имени 🔺"; if ("name_desc".equals(s)) return "По имени 🔻"; if ("rnd".equals(s)) return "Рандом"; if ("path".equals(s)) return "По пути"; return "По дате 🔻"; }
     private void showSortMenu(View anchor) {
         PopupWindow pw = new PopupWindow(this); LinearLayout box = makePopupBox();
-        String[][] opts = {{"new","Новые"},{"old","Старые"},{"file","По дате файлов"},{"az","А-Я"},{"za","Я-А"},{"rnd","Рандом"},{"path","По пути"}};
+        String[][] opts = {{"date", "По дате"}, {"file", "По картинке"}, {"name", "По имени"}, {"rnd", "Рандом"}, {"path", "По пути"}};
         for (final String[] o : opts) {
-            TextView tv = popupItem(o[1], o[0].equals(curSort));
-            tv.setOnClickListener(v -> { pw.dismiss(); curSort = o[0]; sortBtn.setText(o[1] + " ▾"); getSharedPreferences("ComicPrefs", MODE_PRIVATE).edit().putString("nj_sort", curSort).apply(); filterAndRender(); });
+            final String key = o[0]; boolean act = curSort.equals(key) || curSort.startsWith(key + "_");
+            String lbl = o[1];
+            if (!"rnd".equals(key) && !"path".equals(key)) { boolean asc = curSort.equals(key + "_asc"); lbl += act ? (asc ? " 🔺" : " 🔻") : ("name".equals(key) ? " 🔺" : " 🔻"); }
+            TextView tv = popupItem(lbl, act);
+            tv.setOnClickListener(v -> {
+                pw.dismiss();
+                if ("rnd".equals(key) || "path".equals(key)) curSort = key;
+                else if (curSort.equals(key + "_desc")) curSort = key + "_asc";
+                else if (curSort.equals(key + "_asc")) curSort = key + "_desc";
+                else curSort = key + ("name".equals(key) ? "_asc" : "_desc");
+                sortBtn.setText(sortLabel(curSort) + " ▾");
+                getSharedPreferences("ComicPrefs", MODE_PRIVATE).edit().putString("nj_sort", curSort).apply();
+                filterAndRender();
+            });
             box.addView(tv);
         }
         showPopup(pw, box, anchor);

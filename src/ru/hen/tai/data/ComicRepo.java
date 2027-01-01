@@ -308,6 +308,48 @@ public class ComicRepo {
         return sb.toString();
     }
 
+    public boolean replaceCbzEntry(File cbzFile, String targetEntry, byte[] newBytes) {
+        File tmp = new File(cbzFile.getParentFile(), cbzFile.getName() + ".tmp_rot");
+        try {
+            ZipFile zf = new ZipFile(cbzFile);
+            ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(tmp));
+            Enumeration<? extends ZipEntry> en = zf.entries();
+            byte[] buf = new byte[16384];
+            while (en.hasMoreElements()) {
+                ZipEntry ze = en.nextElement();
+                String name = ze.getName();
+                if (!ze.isDirectory() && name.equals(targetEntry)) {
+                    ZipEntry outZe = new ZipEntry(name);
+                    outZe.setTime(System.currentTimeMillis());
+                    zos.putNextEntry(outZe);
+                    zos.write(newBytes);
+                    zos.closeEntry();
+                    continue;
+                }
+                ZipEntry outZe = new ZipEntry(name);
+                outZe.setTime(ze.getTime());
+                if (ze.getMethod() == ZipEntry.STORED && ze.getSize() >= 0 && ze.getCrc() >= 0) {
+                    outZe.setMethod(ZipEntry.STORED);
+                    outZe.setSize(ze.getSize());
+                    outZe.setCompressedSize(ze.getCompressedSize());
+                    outZe.setCrc(ze.getCrc());
+                }
+                zos.putNextEntry(outZe);
+                if (!ze.isDirectory()) {
+                    InputStream is = zf.getInputStream(ze);
+                    int r;
+                    while ((r = is.read(buf)) != -1) zos.write(buf, 0, r);
+                    is.close();
+                }
+                zos.closeEntry();
+            }
+            zos.close();
+            zf.close();
+            if (cbzFile.delete() && tmp.renameTo(cbzFile)) return true;
+        } catch (Exception ignored) {}
+        if (tmp.exists()) tmp.delete();
+        return false;
+    }
     public boolean writeTagsToCbz(File cbzFile, String title, List<String> tags) {
         File tmp = new File(cbzFile.getParentFile(), cbzFile.getName() + ".tmp_xml");
         try {

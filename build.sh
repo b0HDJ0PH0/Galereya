@@ -1,0 +1,12 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -e
+cd ~/ComicAppNJ
+rm -rf build/obj build/apk build/unsigned.apk build/res.zip
+mkdir -p build/obj build/apk build/gen
+aapt2 compile --dir res -o build/res.zip
+aapt2 link -o build/unsigned.apk --manifest AndroidManifest.xml -I /system/framework/framework-res.apk build/res.zip --java build/gen
+javac --release 8 -classpath lib/android.jar -d build/obj $(find src/ru/hen/tai -name "*.java")
+d8 --lib lib/android.jar --output build/apk $(find build/obj -name "*.class")
+cd build/apk && zip -u ../unsigned.apk classes.dex && cd ~/ComicAppNJ
+apksigner sign --ks build/debug.keystore --ks-pass pass:android --out /storage/emulated/0/Download/Galereya_v0.3.apk build/unsigned.apk
+echo "Сборка готова: /storage/emulated/0/Download/Galereya_v0.3.apk"

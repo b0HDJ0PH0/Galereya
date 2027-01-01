@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="ru.hen.tai"
-    android:versionCode="2"
-    android:versionName="0.2">
+    android:versionCode="3"
+    android:versionName="0.3">
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="28" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
@@ -28,5 +28,5 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
-    </application>
+    <activity android:name="ru.hen.tai.CrashActivity" android:process=":crash" android:exported="false" /></application>
 </manifest>

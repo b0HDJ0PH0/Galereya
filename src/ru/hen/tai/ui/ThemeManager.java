@@ -21,7 +21,7 @@ public class ThemeManager {
     }
 
     public static final Scheme[] SCHEMES = {
-        new Scheme("default", "Default (Purple)", 0xFFBB86FC, 0x26BB86FC, 0xFF03DAC6, 0xED121212, 0xFF242424, 0xFF141414, 0xFF444444, 0x949C92AC),
+        new Scheme("default", "Default (Purple)", 0xFF00BFFF, 0x2600BFFF, 0xFF03DAC6, 0xED121212, 0xFF242424, 0xFF141414, 0xFF444444, 0x949C92AC),
         new Scheme("dracula", "Dracula", 0xFFBD93F9, 0x26BD93F9, 0xFFFF79C6, 0xEE1E1F29, 0xFF282A36, 0xFF191A21, 0xFF44475A, 0x886272A4),
         new Scheme("catppuccin", "Catppuccin Mocha", 0xFFCBA6F7, 0x26CBA6F7, 0xFFF5C2E7, 0xEE181825, 0xFF1E1E2E, 0xFF11111B, 0xFF45475A, 0x887F849C),
         new Scheme("nord", "Nord", 0xFF88C0D0, 0x2688C0D0, 0xFF81A1C1, 0xEE242933, 0xFF2E3440, 0xFF1D212A, 0xFF4C566A, 0x885E81AC),

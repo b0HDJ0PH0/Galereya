@@ -34,7 +34,7 @@ public class UiKit {
             float mid = 0.25f + 0.5f * (float)(0.5 + 0.5 * Math.sin(phase * Math.PI * 2));
             p.setStrokeWidth(dp(getContext(), 2f));
             p.setShader(new LinearGradient(pad, cy, w - pad, cy,
-                new int[]{0x00FFD54F, 0xFFFFD54F, ThemeManager.get().accent, 0x00BB86FC},
+                new int[]{0x00FFD54F, 0xFFFFD54F, ThemeManager.get().accent, 0x0000BFFF},
                 new float[]{0f, Math.max(0.15f, mid - 0.12f), Math.min(0.85f, mid + 0.12f), 1f},
                 Shader.TileMode.CLAMP));
             c.drawLine(pad, cy, w - pad, cy, p);
@@ -144,13 +144,17 @@ public class UiKit {
     }
 
     public static class TablerIconView extends View {
-        public static final int HEART = 1, HOURGLASS = 2, REFRESH = 3, SETTINGS = 4, BACK = 5, SUN = 6, CROP = 7;
+        public static final int HEART = 1, HOURGLASS = 2, REFRESH = 3, SETTINGS = 4, BACK = 5, SUN = 6, CROP = 7, READ_MODE = 8, ROTATE = 9;
         private final int type;
         private int color = 0xFFDDDDDD;
         private boolean filled = false;
         private boolean outlineBlack = false;
+        private float animT = 0f;
+        private android.animation.ValueAnimator animator;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
+        private final Path animPath = new Path();
+        private final PathMeasure pm = new PathMeasure();
 
         public TablerIconView(Context c, int type) {
             super(c);
@@ -166,83 +170,123 @@ public class UiKit {
             invalidate();
         }
 
-        @Override protected void onDraw(Canvas c) {
+        public void playAnim() {
+            if (animator != null) animator.cancel();
+            animator = android.animation.ValueAnimator.ofFloat(0f, 1f);
+            animator.setDuration(type == HEART ? 460 : 380);
+            animator.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+            animator.addUpdateListener(a -> { animT = (float) a.getAnimatedValue(); invalidate(); });
+            animator.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator a) { animT = 0f; invalidate(); }
+            });
+            animator.start();
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
             float w = getWidth(), h = getHeight();
             float s = Math.min(w, h) / 24f;
+            float pulse = (float) Math.sin(animT * Math.PI);
             c.save();
             c.translate((w - 24f * s) / 2f, (h - 24f * s) / 2f);
             path.reset();
             if (type == HEART) {
-                path.moveTo(19.5f * s, 12.572f * s);
-                path.lineTo(12f * s, 20f * s);
-                path.lineTo(4.5f * s, 12.572f * s);
-                path.cubicTo(1.8f * s, 9.8f * s, 3.8f * s, 5f * s, 7.7f * s, 5f * s);
-                path.cubicTo(9.8f * s, 5f * s, 11.2f * s, 6.2f * s, 12f * s, 7.4f * s);
-                path.cubicTo(12.8f * s, 6.2f * s, 14.2f * s, 5f * s, 16.3f * s, 5f * s);
-                path.cubicTo(20.2f * s, 5f * s, 22.2f * s, 9.8f * s, 19.5f * s, 12.572f * s);
+                path.moveTo(12f * s, 20.2f * s);
+                path.lineTo(4.2f * s, 12.5f * s);
+                path.cubicTo(1.5f * s, 9.7f * s, 3.6f * s, 4.8f * s, 7.6f * s, 4.8f * s);
+                path.cubicTo(9.8f * s, 4.8f * s, 11.2f * s, 6.0f * s, 12f * s, 7.3f * s);
+                path.cubicTo(12.8f * s, 6.0f * s, 14.2f * s, 4.8f * s, 16.4f * s, 4.8f * s);
+                path.cubicTo(20.4f * s, 4.8f * s, 22.5f * s, 9.7f * s, 19.8f * s, 12.5f * s);
                 path.close();
                 if (outlineBlack) {
                     p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3.4f * s); p.setColor(Color.BLACK);
                     c.drawPath(path, p);
                 }
-                p.setStyle(filled ? Paint.Style.FILL : Paint.Style.STROKE);
-                p.setStrokeWidth(2f * s); p.setColor(color);
-                c.drawPath(path, p);
-            } else if (type == HOURGLASS) {
-                buildHourglass(s);
-                if (outlineBlack) {
-                    p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3.8f * s); p.setColor(Color.BLACK);
+                if (animT > 0.01f && animT < 0.99f) {
+                    pm.setPath(path, false);
+                    float len = pm.getLength(), half = len * 0.5f;
+                    animPath.reset();
+                    if (animT < 0.5f) {
+                        float k = animT * 2f;
+                        pm.getSegment(half * k, half, animPath, true);
+                        pm.getSegment(half, len - half * k, animPath, true);
+                    } else {
+                        float k = (animT - 0.5f) * 2f;
+                        pm.getSegment(half * (1f - k), half, animPath, true);
+                        pm.getSegment(half, half + half * k, animPath, true);
+                    }
+                    p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.1f * s); p.setColor(color);
+                    c.drawPath(animPath, p);
+                } else {
+                    p.setStyle(filled ? Paint.Style.FILL : Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
                     c.drawPath(path, p);
                 }
-                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.1f * s); p.setColor(color);
-                c.drawPath(path, p);
+            } else if (type == HOURGLASS) {
+                buildHourglass(s);
+                if (outlineBlack) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3.8f * s); p.setColor(Color.BLACK); c.drawPath(path, p); }
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.1f * s); p.setColor(color); c.drawPath(path, p);
             } else if (type == REFRESH) {
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
                 RectF r = new RectF(4 * s, 4 * s, 20 * s, 20 * s);
-                c.drawArc(r, 200, 140, false, p);
-                c.drawLine(4 * s, 5 * s, 4 * s, 9 * s, p); c.drawLine(4 * s, 9 * s, 8 * s, 9 * s, p);
-                c.drawArc(r, 20, 140, false, p);
-                c.drawLine(20 * s, 19 * s, 20 * s, 15 * s, p); c.drawLine(20 * s, 15 * s, 16 * s, 15 * s, p);
+                c.drawArc(r, 200, 140, false, p); c.drawLine(4 * s, 5 * s, 4 * s, 9 * s, p); c.drawLine(4 * s, 9 * s, 8 * s, 9 * s, p);
+                c.drawArc(r, 20, 140, false, p); c.drawLine(20 * s, 19 * s, 20 * s, 15 * s, p); c.drawLine(20 * s, 15 * s, 16 * s, 15 * s, p);
             } else if (type == SETTINGS) {
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
                 c.drawCircle(12 * s, 12 * s, 3.2f * s, p);
                 for (int i = 0; i < 8; i++) {
                     double a = i * Math.PI / 4.0;
-                    float x1 = (float)(12 + Math.cos(a) * 6.5) * s, y1 = (float)(12 + Math.sin(a) * 6.5) * s;
-                    float x2 = (float)(12 + Math.cos(a) * 9.2) * s, y2 = (float)(12 + Math.sin(a) * 9.2) * s;
-                    c.drawLine(x1, y1, x2, y2, p);
+                    c.drawLine((float)(12 + Math.cos(a) * 6.5) * s, (float)(12 + Math.sin(a) * 6.5) * s, (float)(12 + Math.cos(a) * 9.2) * s, (float)(12 + Math.sin(a) * 9.2) * s, p);
                 }
                 c.drawCircle(12 * s, 12 * s, 6.8f * s, p);
             } else if (type == BACK) {
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
-                c.drawLine(5 * s, 12 * s, 19 * s, 12 * s, p);
-                c.drawLine(5 * s, 12 * s, 11 * s, 18 * s, p);
-                c.drawLine(5 * s, 12 * s, 11 * s, 6 * s, p);
+                c.drawLine(5 * s, 12 * s, 19 * s, 12 * s, p); c.drawLine(5 * s, 12 * s, 11 * s, 18 * s, p); c.drawLine(5 * s, 12 * s, 11 * s, 6 * s, p);
             } else if (type == SUN) {
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
-                c.drawCircle(12 * s, 12 * s, 4 * s, p);
-                float[][] rays = {{12,3,12,3.01f},{12,21,12,21.01f},{3,12,3.01f,12},{21,12,21.01f,12},{5.6f,5.6f,5.61f,5.61f},{18.4f,18.4f,18.41f,18.41f},{5.6f,18.4f,5.61f,18.41f},{18.4f,5.6f,18.41f,5.61f}};
-                for (float[] r : rays) c.drawLine(r[0] * s, r[1] * s, r[2] * s, r[3] * s, p);
+                c.drawCircle(12 * s, 12 * s, (4f - 0.4f * pulse) * s, p);
+                float r1 = (8.4f + 0.6f * pulse) * s;
+                float r2 = (8.45f + 3.1f * pulse) * s;
+                for (int i = 0; i < 8; i++) {
+                    double a = i * Math.PI / 4.0;
+                    float cs = (float) Math.cos(a), sn = (float) Math.sin(a);
+                    c.drawLine(12 * s + cs * r1, 12 * s + sn * r1, 12 * s + cs * r2, 12 * s + sn * r2, p);
+                }
             } else if (type == CROP) {
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
-                path.moveTo(8 * s, 5 * s); path.lineTo(8 * s, 15 * s); path.quadTo(8 * s, 16 * s, 9 * s, 16 * s); path.lineTo(19 * s, 16 * s);
-                path.moveTo(5 * s, 8 * s); path.lineTo(15 * s, 8 * s); path.quadTo(16 * s, 8 * s, 16 * s, 9 * s); path.lineTo(16 * s, 19 * s);
+                float off = 2.4f * pulse * s;
+                path.moveTo(7 * s - off, 3.5f * s - off); path.lineTo(7 * s - off, 16 * s - off);
+                path.quadTo(7 * s - off, 17 * s - off, 8 * s - off, 17 * s - off); path.lineTo(20.5f * s - off, 17 * s - off);
+                path.moveTo(3.5f * s + off, 7 * s + off); path.lineTo(16 * s + off, 7 * s + off);
+                path.quadTo(17 * s + off, 7 * s + off, 17 * s + off, 8 * s + off); path.lineTo(17 * s + off, 20.5f * s + off);
                 c.drawPath(path, p);
+            } else if (type == READ_MODE) {
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
+                c.drawRoundRect(new RectF(3.5f * s, 4.5f * s, 20.5f * s, 19.5f * s), 2f * s, 2f * s, p);
+                c.drawLine(12 * s, 4.5f * s, 12 * s, 19.5f * s, p);
+                float fx = (16.5f - 9f * animT) * s;
+                c.drawLine(fx, 8 * s, fx, 16 * s, p);
+                c.drawLine(16.5f * s, 12 * s, 13.8f * s, 12 * s, p);
+                c.drawLine(15.2f * s, 10.6f * s, 13.8f * s, 12 * s, p);
+                c.drawLine(15.2f * s, 13.4f * s, 13.8f * s, 12 * s, p);
+            } else if (type == ROTATE) {
+                c.save();
+                c.rotate(360f * animT, 12 * s, 12 * s);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
+                RectF r = new RectF(4.2f * s, 4.2f * s, 19.8f * s, 19.8f * s);
+                c.drawArc(r, -55, 285, false, p);
+                c.drawLine(19.8f * s, 4.5f * s, 19.8f * s, 9.8f * s, p);
+                c.drawLine(19.8f * s, 9.8f * s, 14.5f * s, 9.8f * s, p);
+                c.restore();
             }
             c.restore();
         }
 
         private void buildHourglass(float s) {
-            path.moveTo(6.5f * s, 7 * s); path.lineTo(17.5f * s, 7 * s);
-            path.moveTo(6.5f * s, 17 * s); path.lineTo(17.5f * s, 17 * s);
-            path.moveTo(6 * s, 20 * s); path.lineTo(6 * s, 18 * s);
-            path.cubicTo(6 * s, 14.5f * s, 9 * s, 12 * s, 12 * s, 12 * s);
-            path.cubicTo(15 * s, 12 * s, 18 * s, 14.5f * s, 18 * s, 18 * s);
-            path.lineTo(18 * s, 20 * s); path.lineTo(6 * s, 20 * s);
-            path.moveTo(6 * s, 4 * s); path.lineTo(6 * s, 6 * s);
-            path.cubicTo(6 * s, 9.5f * s, 9 * s, 12 * s, 12 * s, 12 * s);
-            path.cubicTo(15 * s, 12 * s, 18 * s, 9.5f * s, 18 * s, 6 * s);
-            path.lineTo(18 * s, 4 * s); path.lineTo(6 * s, 4 * s);
+            path.moveTo(6.5f * s, 7 * s); path.lineTo(17.5f * s, 7 * s); path.moveTo(6.5f * s, 17 * s); path.lineTo(17.5f * s, 17 * s);
+            path.moveTo(6 * s, 20 * s); path.lineTo(6 * s, 18 * s); path.cubicTo(6 * s, 14.5f * s, 9 * s, 12 * s, 12 * s, 12 * s);
+            path.cubicTo(15 * s, 12 * s, 18 * s, 14.5f * s, 18 * s, 18 * s); path.lineTo(18 * s, 20 * s); path.lineTo(6 * s, 20 * s);
+            path.moveTo(6 * s, 4 * s); path.lineTo(6 * s, 6 * s); path.cubicTo(6 * s, 9.5f * s, 9 * s, 12 * s, 12 * s, 12 * s);
+            path.cubicTo(15 * s, 12 * s, 18 * s, 9.5f * s, 18 * s, 6 * s); path.lineTo(18 * s, 4 * s); path.lineTo(6 * s, 4 * s);
         }
     }
 }
