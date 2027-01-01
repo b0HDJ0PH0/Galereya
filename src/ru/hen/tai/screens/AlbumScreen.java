@@ -28,7 +28,7 @@ public class AlbumScreen {
     }
 
     private final Activity act;
-    private final ComicRepo repo;
+    private final ComicRepo repo; private final DbStore dbStore; private final Set<String> favPics = new HashSet<>();
     private final SwipeDeckView deck;
     private final Set<String> favSet;
     private final Runnable onAlbumUpdated;
@@ -40,17 +40,17 @@ public class AlbumScreen {
     private final ExecutorService pool = Executors.newFixedThreadPool(3);
     private final Handler ui = new Handler(Looper.getMainLooper());
 
-    private FrameLayout gridRoot, readerRoot; private View readerBgLayer;
+    private FrameLayout gridRoot, readerRoot; private FrameLayout rtlPageBox, rtlNextBox; private View readerBgLayer;
     private GridView gridView;
     private GridAdapter gridAdp;
     private ZoomLayout zoomBox;
-    private ListView readerList; private ImageView rtlPageView; private int curPage = 0, pendingRotDeg = 0;
+    private ListView readerList; private ImageView rtlPageView, rtlNextView; private int curPage = 0, pendingRotDeg = 0, preparedNextIdx = -1;
     private ReaderAdapter readerAdp;
     private LinearLayout gridHeader, readerHeader;
     private TextView readerCounter, gridCounter, colsBtn;
     private UiKit.TablerIconView sunIc, cropIc, heartIc;
 
-    private UiKit.TablerIconView modeIc, rotIc; private boolean rtlMode = false; public static boolean stickyBright = false; private static android.database.ContentObserver brightObs; private int numCols = 3;
+    private UiKit.TablerIconView modeIc, rotIc, trashIc, rtlFavBadge, rtlNextBadge; private FlashHeartView flashHeart; private boolean rtlMode = false; public static boolean stickyBright = false; private static android.database.ContentObserver brightObs; private int numCols = 3;
     private boolean maxBright = false, cropBorders = false, isAlbumFav = false, readerOpened = false;
     private final WebView[] avifWebs = new WebView[3];
     private final boolean[] avifReady = new boolean[3], avifBusy = new boolean[3];
@@ -62,7 +62,7 @@ public class AlbumScreen {
     }
 
     public AlbumScreen(Activity act, ComicRepo repo, SwipeDeckView deck, String path, String title, String initFile, Set<String> favSet, Runnable onAlbumUpdated) {
-        this.act = act; this.repo = repo; this.deck = deck;
+        this.act = act; this.repo = repo; this.dbStore = new DbStore(act); if (path != null) favPics.addAll(dbStore.getAlbumFavPics(path)); this.deck = deck;
         this.albumPath = path; this.folderTitle = title != null ? title : "";
         this.initialFileName = initFile; this.favSet = favSet; this.onAlbumUpdated = onAlbumUpdated;
 
@@ -122,8 +122,40 @@ public class AlbumScreen {
         });
     }
 
+    private String pageFavKey(PageItem it) { return it.entryName != null ? (it.file.getAbsolutePath() + "::" + it.entryName) : it.file.getAbsolutePath(); }
+    private boolean isPageFav(PageItem it) { return favPics.contains(pageFavKey(it)); }
+    private void updateRtlBadgePosition() {
+        if (rtlFavBadge == null || rtlPageView == null) return;
+        if (pages.isEmpty() || curPage < 0 || curPage >= pages.size() || !isPageFav(pages.get(curPage))) { rtlFavBadge.setVisibility(View.GONE); return; }
+        android.graphics.drawable.Drawable d = rtlPageView.getDrawable();
+        int dw = d != null ? d.getIntrinsicWidth() : 0, dh = d != null ? d.getIntrinsicHeight() : 0;
+        int vw = rtlPageView.getWidth() > 0 ? rtlPageView.getWidth() : screenW();
+        int vh = rtlPageView.getHeight() > 0 ? rtlPageView.getHeight() : act.getResources().getDisplayMetrics().heightPixels;
+        if (dw > 0 && dh > 0 && vw > 0 && vh > 0) {
+            float sc = Math.min((float) vw / dw, (float) vh / dh);
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) rtlFavBadge.getLayoutParams();
+            lp.leftMargin = Math.max(0, Math.round((vw - dw * sc) * 0.5f)) + UiKit.dp(act, 6);
+            lp.topMargin = Math.max(0, Math.round((vh - dh * sc) * 0.5f)) + UiKit.dp(act, 6);
+            rtlFavBadge.setLayoutParams(lp); rtlFavBadge.setVisibility(View.VISIBLE); rtlFavBadge.bringToFront();
+        } else { rtlPageView.post(this::updateRtlBadgePosition); }
+    }
+    private void togglePageFav(int idx, boolean showFlash) {
+        if (idx < 0 || idx >= pages.size()) return;
+        final PageItem it = pages.get(idx); final String k = pageFavKey(it); final boolean next = !favPics.contains(k);
+        if (next) favPics.add(k); else favPics.remove(k);
+        final long mt = it.file != null ? it.file.lastModified() : System.currentTimeMillis();
+        final String fPath = it.file.getAbsolutePath(), ent = it.entryName;
+        if (!pool.isShutdown()) pool.execute(() -> dbStore.setPicFav(fPath, ent, next, mt));
+        if (gridAdp != null) gridAdp.notifyDataSetChanged();
+        if (readerAdp != null) readerAdp.notifyDataSetChanged();
+        if (idx == curPage) updateRtlBadgePosition();
+        if (showFlash && flashHeart != null) {
+            flashHeart.bringToFront();
+            flashHeart.trigger(next);
+        }
+    }
     public boolean isReaderTop() { return readerOpened; }
-    public boolean canSwipeBack() { if (!isReaderTop()) return true; if (zoomBox != null && zoomBox.isZoomed()) return false; if (rtlMode) return SwipeDeckView.lastTouchX < UiKit.dp(act, 28); return true; }
+    public boolean canSwipeBack() { if (!isReaderTop()) return true; if (rtlMode) return false; if (zoomBox != null && zoomBox.isZoomed()) return false; return true; }
 
     private boolean isLand(){return act.getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;} private int activeGalCols(){SharedPreferences sp = act.getSharedPreferences("ComicPrefs", Context.MODE_PRIVATE); return isLand() ? sp.getInt("gal_cols_land", 5) : sp.getInt("gal_cols", 3);} private int screenW(){return (deck != null && deck.getWidth() > 0) ? deck.getWidth() : act.getResources().getDisplayMetrics().widthPixels;} public void onConfigChanged(){numCols = activeGalCols(); if(colsBtn != null) colsBtn.setText(numCols + " ▾"); if(gridView != null && gridAdp != null){gridView.setNumColumns(numCols); gridAdp.updateCellSize(); gridAdp.notifyDataSetChanged();} if (readerAdp != null) readerAdp.notifyDataSetChanged(); if (rtlMode && rtlPageView != null) showRtlPage(curPage);} public void cleanup() {
         avifQueue.clear();
@@ -220,10 +252,23 @@ public class AlbumScreen {
         int topIn = UiKit.getTopInset(act), hh = UiKit.dp(act, 46) + topIn;
         readerRoot = new FrameLayout(act); readerRoot.setBackgroundColor(Color.TRANSPARENT); readerBgLayer = new View(act); readerBgLayer.setBackground(ThemeManager.createPatternBg(act)); readerRoot.addView(readerBgLayer, new FrameLayout.LayoutParams(-1, -1)); zoomBox = new ZoomLayout(act);
         FrameLayout stage = new FrameLayout(act);
-        readerList = new ListView(act); readerList.setDivider(null); readerList.setDividerHeight(0);
+        readerList = new ListView(act); readerList.setDivider(null); readerList.setDividerHeight(0); readerList.setPadding(0, hh, 0, UiKit.getBottomInset(act)); readerList.setClipToPadding(false); readerList.setPadding(0, hh, 0, UiKit.getBottomInset(act)); readerList.setClipToPadding(false);
         readerList.setBackgroundColor(Color.TRANSPARENT); readerList.setCacheColorHint(Color.TRANSPARENT);
         readerList.setSelector(new ColorDrawable(Color.TRANSPARENT));
-        readerAdp = new ReaderAdapter(); readerList.setAdapter(readerAdp);
+        // [РЕЖИМЫ ОКНА 4] *_wt = Вебтун (вертикальная лента), *_hg = Постраничный просмотр (Horizontal Gallery)
+        final GestureDetector wtDetector_wt = new GestureDetector(act, new GestureDetector.SimpleOnGestureListener() {
+            @Override public void onLongPress(MotionEvent e) {
+                if (rtlMode || (zoomBox != null && (zoomBox.isZoomed() || zoomBox.isScaling || zoomBox.isPanning)) || e.getPointerCount() > 1) return;
+                int pIdx = readerList.pointToPosition((int) e.getX(), (int) e.getY());
+                if (pIdx >= 0 && pIdx < pages.size()) { UiKit.softVibrate(act); togglePageFav(pIdx, true); }
+            }
+            @Override public boolean onDoubleTap(MotionEvent e) {
+                if (rtlMode || zoomBox == null) return false;
+                zoomBox.toggleDoubleTap(e.getRawX(), e.getRawY());
+                return true;
+            }
+        });
+        readerList.setPadding(0, hh, 0, UiKit.getBottomInset(act)); readerList.setClipToPadding(false); readerAdp = new ReaderAdapter(); readerList.setAdapter(readerAdp);
         readerList.setOnScrollListener(new AbsListView.OnScrollListener() {
             public void onScrollStateChanged(AbsListView v, int s) {}
             public void onScroll(AbsListView v, int f, int vis, int tot) {
@@ -231,9 +276,27 @@ public class AlbumScreen {
             }
         });
         stage.addView(readerList, new FrameLayout.LayoutParams(-1, -1));
+        rtlPageBox = new FrameLayout(act);
         rtlPageView = new ImageView(act); rtlPageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
         rtlPageView.setColorFilter(CoverLoader.CONTRAST);
-        stage.addView(rtlPageView, new FrameLayout.LayoutParams(-1, -1));
+        rtlPageBox.addView(rtlPageView, new FrameLayout.LayoutParams(-1, -1));
+        rtlFavBadge = new UiKit.TablerIconView(act, UiKit.TablerIconView.HEART);
+        rtlFavBadge.setState(0xFFFF1744, true, true);
+        rtlFavBadge.setVisibility(View.GONE);
+        rtlPageBox.addView(rtlFavBadge, new FrameLayout.LayoutParams(UiKit.dp(act, 17), UiKit.dp(act, 17), Gravity.TOP | Gravity.START));
+        stage.addView(rtlPageBox, new FrameLayout.LayoutParams(-1, -1));
+        rtlNextBox = new FrameLayout(act);
+        rtlNextView = new ImageView(act); rtlNextView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        rtlNextView.setColorFilter(CoverLoader.CONTRAST);
+        rtlNextBox.addView(rtlNextView, new FrameLayout.LayoutParams(-1, -1));
+        rtlNextBadge = new UiKit.TablerIconView(act, UiKit.TablerIconView.HEART);
+        rtlNextBadge.setState(0xFFFF1744, true, true);
+        rtlNextBadge.setVisibility(View.GONE);
+        rtlNextBox.addView(rtlNextBadge, new FrameLayout.LayoutParams(UiKit.dp(act, 17), UiKit.dp(act, 17), Gravity.TOP | Gravity.START));
+        rtlNextBox.setVisibility(View.GONE);
+        stage.addView(rtlNextBox, new FrameLayout.LayoutParams(-1, -1));
+        flashHeart = new FlashHeartView(act);
+        readerRoot.addView(flashHeart, new FrameLayout.LayoutParams(-1, -1));
         zoomBox.addView(stage, new FrameLayout.LayoutParams(-1, -1));
         readerRoot.addView(zoomBox, new FrameLayout.LayoutParams(-1, -1));
         readerHeader = new LinearLayout(act); readerHeader.setGravity(Gravity.CENTER_VERTICAL);
@@ -257,19 +320,19 @@ public class AlbumScreen {
         readerHeader.addView(cropIc, new LinearLayout.LayoutParams(bsz, bsz));
         modeIc = new UiKit.TablerIconView(act, UiKit.TablerIconView.READ_MODE); modeIc.setPadding(padIc, padIc, padIc, padIc);
         modeIc.setState(rtlMode ? ThemeManager.get().accent : 0xFFDDDDDD, false, false);
-        modeIc.setOnClickListener(v -> { modeIc.playAnim(); rtlMode = !rtlMode; act.getSharedPreferences("ComicPrefs", Context.MODE_PRIVATE).edit().putBoolean("rtl_page_mode", rtlMode).apply(); modeIc.setState(rtlMode ? ThemeManager.get().accent : 0xFFDDDDDD, false, false); rotIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE); applyReaderMode(curPage); });
+        modeIc.setOnClickListener(v -> { modeIc.playAnim(); rtlMode = !rtlMode; act.getSharedPreferences("ComicPrefs", Context.MODE_PRIVATE).edit().putBoolean("rtl_page_mode", rtlMode).apply(); modeIc.setState(rtlMode ? ThemeManager.get().accent : 0xFFDDDDDD, false, false); rotIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE); if (trashIc != null) trashIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE); applyReaderMode(curPage); });
         readerHeader.addView(modeIc, new LinearLayout.LayoutParams(bsz, bsz));
         rotIc = new UiKit.TablerIconView(act, UiKit.TablerIconView.ROTATE); rotIc.setPadding(padIc, padIc, padIc, padIc);
-        rotIc.setState(0xFFDDDDDD, false, false); rotIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE);
+        rotIc.setState(0xFFDDDDDD, false, false); rotIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE); if (trashIc != null) trashIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE);
         rotIc.setOnClickListener(v -> { rotIc.playAnim(); rotateCurrentPage90(); });
-        readerHeader.addView(rotIc, new LinearLayout.LayoutParams(bsz, bsz));
+        readerHeader.addView(rotIc, new LinearLayout.LayoutParams(bsz, bsz)); trashIc = new UiKit.TablerIconView(act, UiKit.TablerIconView.TRASH); trashIc.setPadding(padIc, padIc, padIc, padIc); trashIc.setState(0xFFFF6B6B, false, false); trashIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE); trashIc.setOnClickListener(v -> { trashIc.playAnim(); confirmDeletePage(curPage); }); readerHeader.addView(trashIc, new LinearLayout.LayoutParams(bsz, bsz));
         heartIc = new UiKit.TablerIconView(act, UiKit.TablerIconView.HEART); heartIc.setPadding(padIc, padIc, padIc, padIc);
         heartIc.setState(isAlbumFav ? 0xFFFF1744 : 0xFFDDDDDD, isAlbumFav, false);
         heartIc.setOnClickListener(v -> {
             if (albumPath == null || albumPath.isEmpty()) return;
             if (isAlbumFav) favSet.remove(albumPath); else favSet.add(albumPath);
             isAlbumFav = !isAlbumFav;
-            repo.saveStringSetPref("favorites_json", favSet);
+            repo.saveStringSetPref("favorites_json", favSet); dbStore.setItemFlags(albumPath, isAlbumFav, repo.getStringSetPref("todo_json").contains(albumPath));
             heartIc.setState(isAlbumFav ? 0xFFFF1744 : 0xFFDDDDDD, isAlbumFav, false);
             heartIc.playAnim();
             if (onAlbumUpdated != null) onAlbumUpdated.run();
@@ -278,7 +341,7 @@ public class AlbumScreen {
         readerHeader.addView(heartIc, new LinearLayout.LayoutParams(bsz, bsz));
         readerCounter = new TextView(act); readerCounter.setText((curPage + 1) + " / " + pages.size()); readerCounter.setTextColor(0xFFBBBBBB); readerCounter.setTextSize(12f); readerCounter.setPadding(UiKit.dp(act, 6), 0, UiKit.dp(act, 4), 0);
         readerHeader.addView(readerCounter); readerRoot.addView(readerHeader, new FrameLayout.LayoutParams(-1, hh));
-        attachScrollHide(readerList, readerHeader); attachRtlGestures(rtlPageView); readerOpened = true; deck.push(readerRoot, animate); applyReaderMode(curPage);
+        attachScrollHide(readerList, readerHeader, wtDetector_wt); attachRtlGestures(rtlPageBox); attachRtlGestures(rtlNextBox); readerOpened = true; deck.push(readerRoot, animate); applyReaderMode(curPage);
     }
     public static void clearStickyBright(Activity act) {
         stickyBright = false;
@@ -305,8 +368,8 @@ public class AlbumScreen {
     private void applyReaderMode(int p) {
         curPage = Math.max(0, Math.min(p, Math.max(0, pages.size() - 1)));
         if (zoomBox != null) zoomBox.resetZoom();
-        if (rtlMode) { readerList.setVisibility(View.GONE); rtlPageView.setVisibility(View.VISIBLE); showRtlPage(curPage); }
-        else { rtlPageView.setVisibility(View.GONE); readerList.setVisibility(View.VISIBLE); readerList.setSelection(curPage); if (readerCounter != null && !pages.isEmpty()) readerCounter.setText((curPage + 1) + " / " + pages.size()); }
+        if (rtlMode) { readerList.setVisibility(View.GONE); rtlPageBox.setVisibility(View.VISIBLE); showRtlPage(curPage); }
+        else { rtlPageBox.setVisibility(View.GONE); if (rtlNextBox != null) rtlNextBox.setVisibility(View.GONE); if (rtlFavBadge != null) rtlFavBadge.setVisibility(View.GONE); readerList.setVisibility(View.VISIBLE); readerList.setSelectionFromTop(curPage, UiKit.getTopInset(act) + UiKit.dp(act, 46)); if (readerCounter != null && !pages.isEmpty()) readerCounter.setText((curPage + 1) + " / " + pages.size()); }
     }
     private void preloadPage(int idx) {
         if (idx < 0 || idx >= pages.size() || pool.isShutdown()) return;
@@ -337,37 +400,79 @@ public class AlbumScreen {
         curPage = Math.max(0, Math.min(idx, pages.size() - 1));
         if (zoomBox != null) zoomBox.resetZoom();
         if (readerCounter != null) readerCounter.setText((curPage + 1) + " / " + pages.size());
-        loadPageAsync(pages.get(curPage), screenW(), rtlPageView, false);
+        loadPageAsync(pages.get(curPage), screenW(), rtlPageView, false); updateRtlBadgePosition();
         preloadPage(curPage + 1);
         preloadPage(curPage - 1);
     }
-    private void attachRtlGestures(View v) { final long[] unzoomTime = {0L};
-        final GestureDetector centerDetector = new GestureDetector(act, new GestureDetector.SimpleOnGestureListener() {
-            @Override
-            public boolean onSingleTapConfirmed(MotionEvent e) {
+    private void positionBadgeFor(ImageView iv, UiKit.TablerIconView badge, int pageIdx) {
+        if (badge == null || iv == null) return;
+        if (pageIdx < 0 || pageIdx >= pages.size() || !isPageFav(pages.get(pageIdx))) { badge.setVisibility(View.GONE); return; }
+        android.graphics.drawable.Drawable d = iv.getDrawable();
+        int dw = d != null ? d.getIntrinsicWidth() : 0, dh = d != null ? d.getIntrinsicHeight() : 0;
+        int vw = iv.getWidth() > 0 ? iv.getWidth() : screenW();
+        int vh = iv.getHeight() > 0 ? iv.getHeight() : act.getResources().getDisplayMetrics().heightPixels;
+        if (dw > 0 && dh > 0 && vw > 0 && vh > 0) {
+            float sc = Math.min((float) vw / dw, (float) vh / dh);
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) badge.getLayoutParams();
+            lp.leftMargin = Math.max(0, Math.round((vw - dw * sc) * 0.5f)) + UiKit.dp(act, 6);
+            lp.topMargin = Math.max(0, Math.round((vh - dh * sc) * 0.5f)) + UiKit.dp(act, 6);
+            badge.setLayoutParams(lp); badge.setVisibility(View.VISIBLE); badge.bringToFront();
+        } else { iv.post(() -> positionBadgeFor(iv, badge, pageIdx)); }
+    }
+    private void prepareNextSlot(int targetIdx) {
+        if (targetIdx < 0 || targetIdx >= pages.size() || rtlNextBox == null || rtlNextView == null) { preparedNextIdx = -1; return; }
+        if (preparedNextIdx == targetIdx && rtlNextBox.getVisibility() == View.VISIBLE) return;
+        preparedNextIdx = targetIdx;
+        rtlNextBox.setVisibility(View.VISIBLE);
+        loadPageAsync(pages.get(targetIdx), screenW(), rtlNextView, false);
+        positionBadgeFor(rtlNextView, rtlNextBadge, targetIdx);
+    }
+    private void finishHorizontalRibbon(final int targetIdx, boolean fromRight) {
+        final float w = Math.max(1f, screenW());
+        if (targetIdx < 0 || targetIdx >= pages.size() || targetIdx == curPage || rtlNextBox == null) {
+            rtlPageBox.animate().translationX(0f).setDuration(140).start();
+            if (rtlNextBox != null && rtlNextBox.getVisibility() == View.VISIBLE) {
+                float backX = fromRight ? w : -w;
+                rtlNextBox.animate().translationX(backX).setDuration(140).withEndAction(() -> { rtlNextBox.setVisibility(View.GONE); preparedNextIdx = -1; }).start();
+            }
+            return;
+        }
+        prepareNextSlot(targetIdx);
+        float outX = fromRight ? -w : w;
+        rtlPageBox.animate().translationX(outX).setDuration(165).setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f)).start();
+        rtlNextBox.animate().translationX(0f).setDuration(165).setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f)).withEndAction(() -> {
+            if (pendingRotDeg != 0) flushPendingRotation();
+            curPage = targetIdx;
+            if (zoomBox != null) zoomBox.resetZoom();
+            if (readerCounter != null) readerCounter.setText((curPage + 1) + " / " + pages.size());
+            FrameLayout tmpBox = rtlPageBox; rtlPageBox = rtlNextBox; rtlNextBox = tmpBox;
+            ImageView tmpIv = rtlPageView; rtlPageView = rtlNextView; rtlNextView = tmpIv;
+            UiKit.TablerIconView tmpB = rtlFavBadge; rtlFavBadge = rtlNextBadge; rtlNextBadge = tmpB;
+            rtlNextBox.setVisibility(View.GONE); rtlNextBox.setTranslationX(0f);
+            preparedNextIdx = -1;
+            positionBadgeFor(rtlPageView, rtlFavBadge, curPage);
+            preloadPage(curPage + 1); preloadPage(curPage - 1);
+        }).start();
+    }
+    private void attachRtlGestures(View v) {
+        final long[] unzoomTime = {0L};
+        final GestureDetector gd = new GestureDetector(act, new GestureDetector.SimpleOnGestureListener() {
+            @Override public void onLongPress(MotionEvent e) {
+                if (!rtlMode || (zoomBox != null && (zoomBox.isZoomed() || zoomBox.isPanning))) return;
+                UiKit.softVibrate(act); togglePageFav(curPage, true);
+            }
+            @Override public boolean onSingleTapConfirmed(MotionEvent e) {
                 if (!rtlMode) return false;
                 float w = Math.max(1f, v.getWidth());
-                if (zoomBox != null && zoomBox.isZoomed()) {
-                    if (e.getX() >= w * 0.25f && e.getX() <= w * 0.75f) {
-                        boolean vis = readerHeader.getTranslationY() >= -1f;
-                        readerHeader.animate().translationY(vis ? -readerHeader.getHeight() : 0f).setDuration(180).start();
-                    }
-                    return true;
-                }
                 if (e.getX() >= w * 0.25f && e.getX() <= w * 0.75f) {
                     boolean vis = readerHeader.getTranslationY() >= -1f;
                     readerHeader.animate().translationY(vis ? -readerHeader.getHeight() : 0f).setDuration(180).start();
                 }
                 return true;
             }
-            @Override
-            public boolean onDoubleTap(MotionEvent e) {
+            @Override public boolean onDoubleTap(MotionEvent e) {
                 if (!rtlMode || zoomBox == null) return false;
-                if (zoomBox.isZoomed()) {
-                    zoomBox.resetZoom();
-                    unzoomTime[0] = System.currentTimeMillis();
-                    return true;
-                }
+                if (zoomBox.isZoomed()) { zoomBox.resetZoom(); unzoomTime[0] = System.currentTimeMillis(); return true; }
                 float w = Math.max(1f, v.getWidth());
                 if (e.getX() >= w * 0.25f && e.getX() <= w * 0.75f) {
                     if (readerHeader != null) readerHeader.animate().translationY(-readerHeader.getHeight()).setDuration(140).start();
@@ -376,69 +481,77 @@ public class AlbumScreen {
                 return true;
             }
         });
-
         v.setOnTouchListener(new View.OnTouchListener() {
-            float sx = 0f, sy = 0f; long st = 0L; boolean dragV = false, moved = false;
+            float sx = 0f, sy = 0f; long st = 0L; boolean dragV = false, dragH = false, moved = false;
             public boolean onTouch(View view, MotionEvent ev) {
                 if (!rtlMode) return false;
-                boolean zoomed = (zoomBox != null && zoomBox.isZoomed());
-                float w = Math.max(1f, view.getWidth());
+                gd.onTouchEvent(ev);
+                if ((zoomBox != null && zoomBox.isZoomed()) || ev.getPointerCount() > 1) return true;
+                float w = Math.max(1f, screenW()), slop = UiKit.dp(act, 18);
                 int ac = ev.getActionMasked();
                 if (ac == MotionEvent.ACTION_DOWN) {
                     sx = ev.getRawX(); sy = ev.getRawY(); st = System.currentTimeMillis();
-                    dragV = false; moved = false;
-                } else if (ac == MotionEvent.ACTION_MOVE) {
-                    if (Math.abs(ev.getRawX() - sx) > UiKit.dp(act, 10) || Math.abs(ev.getRawY() - sy) > UiKit.dp(act, 10)) moved = true;
-                }
-                if (zoomed) {
-                    if (!moved || ac == MotionEvent.ACTION_DOWN) centerDetector.onTouchEvent(ev);
+                    dragV = false; dragH = false; moved = false;
                     return true;
                 }
-                if (ev.getPointerCount() > 1) return true;
-                boolean inCenter = (ev.getX() >= w * 0.25f && ev.getX() <= w * 0.75f);
-                if (inCenter || dragV) centerDetector.onTouchEvent(ev);
-                float slop = UiKit.dp(act, 24);
-                if (ac == MotionEvent.ACTION_DOWN) return true;
                 if (ac == MotionEvent.ACTION_MOVE) {
                     float dx = ev.getRawX() - sx, dy = ev.getRawY() - sy;
-                    if (!dragV && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx) * 1.3f) {
-                        dragV = true;
-                        if (readerHeader != null) readerHeader.animate().translationY(-readerHeader.getHeight()).setDuration(100).start();
-                        if (gridRoot != null) { gridRoot.setVisibility(View.VISIBLE); gridRoot.setTranslationX(0f); }
+                    if (Math.abs(dx) > UiKit.dp(act, 10) || Math.abs(dy) > UiKit.dp(act, 10)) moved = true;
+                    if (!dragV && !dragH) {
+                        if (Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx) * 1.25f) {
+                            dragV = true;
+                            if (readerHeader != null) readerHeader.animate().translationY(-readerHeader.getHeight()).setDuration(100).start();
+                            if (gridRoot != null) { gridRoot.setVisibility(View.VISIBLE); gridRoot.setTranslationX(0f); }
+                        } else if (Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.15f) {
+                            dragH = true;
+                        }
                     }
-                    if (dragV && rtlPageView != null) {
-                        float h = Math.max(1f, readerRoot.getHeight());
-                        float prog = Math.min(1f, Math.abs(dy) / (h * 0.22f));
-                        rtlPageView.setTranslationY(dy);
-                        float k = 1f - 0.14f * prog;
-                        rtlPageView.setScaleX(k); rtlPageView.setScaleY(k);
+                    if (dragV && rtlPageBox != null) {
+                        float h = Math.max(1f, readerRoot.getHeight()), prog = Math.min(1f, Math.abs(dy) / (h * 0.22f));
+                        rtlPageBox.setTranslationY(dy); float k = 1f - 0.14f * prog;
+                        rtlPageBox.setScaleX(k); rtlPageBox.setScaleY(k);
                         if (readerBgLayer != null) readerBgLayer.setAlpha(1f - prog);
+                        return true;
+                    }
+                    if (dragH && rtlPageBox != null) {
+                        rtlPageBox.setTranslationX(dx);
+                        if (dx < 0 && curPage + 1 < pages.size()) {
+                            prepareNextSlot(curPage + 1);
+                            rtlNextBox.setTranslationX(w + dx);
+                        } else if (dx > 0 && curPage - 1 >= 0) {
+                            prepareNextSlot(curPage - 1);
+                            rtlNextBox.setTranslationX(-w + dx);
+                        } else if (rtlNextBox != null) {
+                            rtlNextBox.setVisibility(View.GONE);
+                        }
                         return true;
                     }
                 }
                 if (ac == MotionEvent.ACTION_UP || ac == MotionEvent.ACTION_CANCEL) {
                     float dx = ev.getRawX() - sx, dy = ev.getRawY() - sy;
-                    if (dragV && rtlPageView != null) {
-                        dragV = false;
-                        float h = Math.max(1f, readerRoot.getHeight());
+                    if (dragV && rtlPageBox != null) {
+                        dragV = false; float h = Math.max(1f, readerRoot.getHeight());
                         if (ac == MotionEvent.ACTION_UP && Math.abs(dy) > h * 0.16f) {
-                            float targetY = dy > 0 ? h : -h;
                             if (readerBgLayer != null) readerBgLayer.animate().alpha(0f).setDuration(120).start();
-                            rtlPageView.animate().translationY(targetY).alpha(0f).setDuration(130).withEndAction(() -> deck.pop(false)).start();
+                            rtlPageBox.animate().translationY(dy > 0 ? h : -h).alpha(0f).setDuration(130).withEndAction(() -> deck.pop(false)).start();
                         } else {
                             if (readerBgLayer != null) readerBgLayer.animate().alpha(1f).setDuration(150).start();
-                            rtlPageView.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(150).withEndAction(() -> { if (gridRoot != null) gridRoot.setVisibility(View.GONE); }).start();
+                            rtlPageBox.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(150).withEndAction(() -> { if (gridRoot != null) gridRoot.setVisibility(View.GONE); }).start();
                         }
                         return true;
                     }
-                    if (ac == MotionEvent.ACTION_UP) {
-                        if (Math.abs(dx) > UiKit.dp(act, 36) && Math.abs(dx) > Math.abs(dy) * 1.2f) {
-                            if (dx < 0 && curPage + 1 < pages.size()) showRtlPage(curPage + 1);
-                            else if (dx > 0 && curPage - 1 >= 0) showRtlPage(curPage - 1);
-                        } else if (!moved && System.currentTimeMillis() - st < 350 && System.currentTimeMillis() - unzoomTime[0] > 350 && !inCenter) {
-                            if (ev.getX() > w * 0.75f && curPage + 1 < pages.size()) showRtlPage(curPage + 1);
-                            else if (ev.getX() < w * 0.25f && curPage - 1 >= 0) showRtlPage(curPage - 1);
-                        }
+                    if (dragH && rtlPageBox != null) {
+                        dragH = false;
+                        float thresh = UiKit.dp(act, 40);
+                        if (ac == MotionEvent.ACTION_UP && dx < -thresh && curPage + 1 < pages.size()) finishHorizontalRibbon(curPage + 1, true);
+                        else if (ac == MotionEvent.ACTION_UP && dx > thresh && curPage - 1 >= 0) finishHorizontalRibbon(curPage - 1, false);
+                        else finishHorizontalRibbon(curPage, dx < 0);
+                        return true;
+                    }
+                    boolean inCenter = (ev.getX() >= w * 0.25f && ev.getX() <= w * 0.75f);
+                    if (ac == MotionEvent.ACTION_UP && !moved && System.currentTimeMillis() - st < 320 && System.currentTimeMillis() - unzoomTime[0] > 350 && !inCenter) {
+                        if (ev.getX() > w * 0.75f && curPage + 1 < pages.size()) showRtlPage(curPage + 1);
+                        else if (ev.getX() < w * 0.25f && curPage - 1 >= 0) showRtlPage(curPage - 1);
                     }
                     return true;
                 }
@@ -480,7 +593,7 @@ public class AlbumScreen {
         rtlPageView.setImageBitmap(rot);
         pendingRotDeg = (pendingRotDeg + 90) % 360;
     }
-    public void onReaderPopped() { if (pendingRotDeg != 0) flushPendingRotation(); if (!stickyBright) applyBright(false, false); readerOpened = false; readerRoot = null; readerBgLayer = null; rtlPageView = null; zoomBox = null; readerList = null; }
+    public void onReaderPopped() { if (pendingRotDeg != 0) flushPendingRotation(); if (!stickyBright) applyBright(false, false); readerOpened = false; readerRoot = null; readerBgLayer = null; rtlPageBox = null; rtlNextBox = null; rtlPageView = null; rtlNextView = null; zoomBox = null; readerList = null; }
     private void showColsPopup(final TextView btn) {
         PopupWindow pw = new PopupWindow(act); LinearLayout box = new LinearLayout(act);
         box.setOrientation(LinearLayout.VERTICAL); box.setBackground(UiKit.boxBg(0xFF1E1E1E, 0xFF444444, 1, UiKit.dp(act, 6)));
@@ -510,8 +623,8 @@ public class AlbumScreen {
         TextView tCov = new TextView(act); tCov.setText("На обложку"); tCov.setTextColor(Color.WHITE); tCov.setTextSize(13f);
         tCov.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 9), UiKit.dp(act, 18), UiKit.dp(act, 9));
         tCov.setOnClickListener(v -> { pw.dismiss(); setAsAlbumCover(item); });
-        box.addView(tCov);
-        if (item.entryName == null) {
+        boolean pFav = isPageFav(item); TextView tFav = new TextView(act); tFav.setText(pFav ? "Убрать из избранного" : "В избранное"); tFav.setTextColor(Color.WHITE); tFav.setTextSize(13f); tFav.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 9), UiKit.dp(act, 18), UiKit.dp(act, 9)); tFav.setOnClickListener(v -> { pw.dismiss(); togglePageFav(pos, false); }); box.addView(tFav); box.addView(tCov);
+        if (true) {
             TextView tDel = new TextView(act); tDel.setText("Удалить"); tDel.setTextColor(0xFFFF6B6B); tDel.setTextSize(13f);
             tDel.setPadding(UiKit.dp(act, 14), UiKit.dp(act, 9), UiKit.dp(act, 18), UiKit.dp(act, 9));
             tDel.setOnClickListener(v -> { pw.dismiss(); confirmDeletePage(pos); });
@@ -551,24 +664,41 @@ public class AlbumScreen {
     }
 
     private void confirmDeletePage(final int pos) {
+        if (pos < 0 || pos >= pages.size()) return;
         final PageItem item = pages.get(pos);
-        new AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Удалить страницу?").setMessage(item.sortKey).setNegativeButton("Отмена", null)
-            .setPositiveButton("Удалить", (d, w) -> {
-                if (item.file != null && item.file.delete()) {
-                    pages.remove(pos); memCache.evictAll();
-                    gridAdp.notifyDataSetChanged();
+        UiKit.showConfirmDialog(act, "Удалить изображение", item.sortKey, "Удалить", true, () -> pool.execute(() -> {
+            boolean ok = false;
+            if (item.entryName != null && cbzZip != null) {
+                try { cbzZip.close(); cbzZip = null; ok = repo.deleteCbzEntry(item.file, item.entryName); cbzZip = new ZipFile(item.file); } catch (Exception ignored) {}
+            } else if (item.file != null) ok = item.file.delete();
+            if (ok) {
+                dbStore.setPicFav(item.file.getAbsolutePath(), item.entryName, false, 0);
+                favPics.remove(pageFavKey(item));
+                ui.post(() -> {
+                    if (pos < pages.size()) pages.remove(pos);
+                    memCache.evictAll();
+                    if (gridAdp != null) gridAdp.notifyDataSetChanged();
                     if (readerAdp != null) readerAdp.notifyDataSetChanged();
-                    gridCounter.setText(String.valueOf(pages.size()));
-                }
-            }).show();
+                    if (gridCounter != null) gridCounter.setText(String.valueOf(pages.size()));
+                    if (rtlMode) { if (pages.isEmpty()) deck.pop(true); else showRtlPage(Math.min(pos, pages.size() - 1)); }
+                    if (onAlbumUpdated != null) onAlbumUpdated.run();
+                    UiKit.toast(act, "Изображение удалено");
+                });
+            }
+        }));
     }
-    private void attachScrollHide(View v, final View hdr) {
+    private void attachScrollHide(View v, final View hdr) { attachScrollHide(v, hdr, null); }
+    private void attachScrollHide(View v, final View hdr, final GestureDetector extraGd) {
         final boolean[] hidden = {false};
         v.setOnTouchListener(new View.OnTouchListener() {
             float lastY = 0f;
             public boolean onTouch(View view, MotionEvent ev) {
+                if (extraGd != null && ev.getPointerCount() == 1 && (zoomBox == null || !zoomBox.isScaling)) extraGd.onTouchEvent(ev);
                 if (ev.getPointerCount() > 1) return false;
+                if (view == gridView && !gridView.canScrollVertically(1) && !gridView.canScrollVertically(-1)) {
+                    if (hidden[0]) { hidden[0] = false; hdr.animate().translationY(0f).setDuration(150).start(); }
+                    return false;
+                }
                 int a = ev.getActionMasked();
                 if (a == MotionEvent.ACTION_DOWN) lastY = ev.getY();
                 else if (a == MotionEvent.ACTION_MOVE) {
@@ -581,7 +711,6 @@ public class AlbumScreen {
             }
         });
     }
-
     private void initAvifDecoder() {
         String html = "<html><body><img id='im'/><canvas id='cv'></canvas><script>function dec(u,tw,q){var i=document.getElementById('im');i.onload=function(){var sc=Math.min(1,tw/i.naturalWidth),w=Math.max(1,Math.round(i.naturalWidth*sc)),h=Math.max(1,Math.round(i.naturalHeight*sc));var c=document.getElementById('cv');c.width=w;c.height=h;c.getContext('2d').drawImage(i,0,0,w,h);AvifBridge.onDecoded(c.toDataURL('image/jpeg',q));};i.onerror=function(){AvifBridge.onDecoded('');};i.src=u;}</script></body></html>";
         for (int idx = 0; idx < 3; idx++) {
@@ -657,7 +786,7 @@ public class AlbumScreen {
         final String key = (item.entryName != null ? item.entryName : item.file.getAbsolutePath()) + "_" + tw + (fw && cropBorders ? "_c" : "");
         iv.setTag(key);
         Bitmap c = memCache.get(key);
-        if (c != null) { applyBitmap(iv, c, fw); return; }
+        if (c != null) { applyBitmap(iv, c, fw); if (iv == rtlPageView) updateRtlBadgePosition(); else if (iv == rtlNextView && preparedNextIdx >= 0) positionBadgeFor(rtlNextView, rtlNextBadge, preparedNextIdx); return; }
         if (iv != rtlPageView) iv.setImageDrawable(null);
         if (item.sortKey.toLowerCase().endsWith(".avif") && AvifNative.isAvailable()) {
             if (!pool.isShutdown()) pool.execute(() -> {
@@ -675,7 +804,7 @@ public class AlbumScreen {
                     final Bitmap bmp = tmp;
                     if (bmp != null) {
                         memCache.put(key, bmp);
-                        ui.post(() -> { if (key.equals(iv.getTag())) applyBitmap(iv, bmp, fw); });
+                        ui.post(() -> { if (key.equals(iv.getTag())) applyBitmap(iv, bmp, fw); if (iv == rtlPageView) updateRtlBadgePosition(); else if (iv == rtlNextView && preparedNextIdx >= 0) positionBadgeFor(rtlNextView, rtlNextBadge, preparedNextIdx); });
                     }
                 } catch (Exception ignored) {}
             });
@@ -742,6 +871,16 @@ public class AlbumScreen {
         } catch (Exception ignored) {}
         return src;
     }
+    private String pageExtBadge(PageItem it) {
+        if (!TileView.showBadges || it == null || it.sortKey == null) return "";
+        int dot = it.sortKey.lastIndexOf('.');
+        if (dot != -1 && dot < it.sortKey.length() - 1) {
+            String ext = it.sortKey.substring(dot + 1).toUpperCase();
+            if ("JPEG".equals(ext)) ext = "JPG";
+            if (ext.length() <= 5) return ext;
+        }
+        return "";
+    }
     private class GridAdapter extends BaseAdapter {
         private int cw, ch;
         GridAdapter() { updateCellSize(); }
@@ -759,7 +898,7 @@ public class AlbumScreen {
                 
             cell.setOnTouchListener((v, ev) -> {
                 int ac = ev.getActionMasked();
-                View g = ((FrameLayout) v).getChildAt(2);
+                View g = ((FrameLayout) v).getChildAt(3);
                 Runnable rel = () -> { v.animate().cancel(); v.animate().scaleX(1f).scaleY(1f).setDuration(110).start(); g.animate().cancel(); g.animate().alpha(0f).setDuration(110).start(); };
                 if (ac == MotionEvent.ACTION_DOWN) {
                     v.animate().cancel(); v.animate().scaleX(0.965f).scaleY(0.965f).setDuration(85).start();
@@ -773,12 +912,14 @@ public class AlbumScreen {
                 return false;
             });
                 FrameLayout.LayoutParams nlp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END); nlp.setMargins(0, 0, UiKit.dp(act, 2), UiKit.dp(act, 2));
-                cell.addView(num, nlp); View gl = new View(act); GradientDrawable gd = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x68FFFFFF, 0x24FFFFFF, 0x08FFFFFF}); gd.setStroke(UiKit.dp(act, 1), 0x55FFFFFF); gl.setBackground(gd); gl.setAlpha(0f); cell.addView(gl, new FrameLayout.LayoutParams(-1, -1));
+                cell.addView(num, nlp); UiKit.TablerIconView hb = new UiKit.TablerIconView(act, UiKit.TablerIconView.HEART); hb.setState(0xFFFF1744, true, true); FrameLayout.LayoutParams hblp = new FrameLayout.LayoutParams(UiKit.dp(act, 17), UiKit.dp(act, 17), Gravity.TOP | Gravity.START); hblp.setMargins(UiKit.dp(act, 4), UiKit.dp(act, 4), 0, 0); cell.addView(hb, hblp);
+             View gl = new View(act); GradientDrawable gd = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x68FFFFFF, 0x24FFFFFF, 0x08FFFFFF}); gd.setStroke(UiKit.dp(act, 1), 0x55FFFFFF); gl.setBackground(gd); gl.setAlpha(0f); cell.addView(gl, new FrameLayout.LayoutParams(-1, -1));
             } else { cell = (FrameLayout) cv; cell.animate().cancel(); cell.setScaleX(1f); cell.setScaleY(1f); iv = (ImageView) cell.getChildAt(0); num = (TextView) cell.getChildAt(1); }
             ViewGroup.LayoutParams lp = cell.getLayoutParams();
             if (lp == null) cell.setLayoutParams(new AbsListView.LayoutParams(cw, ch));
             else if (lp.width != cw || lp.height != ch) { lp.width = cw; lp.height = ch; cell.setLayoutParams(lp); }
-            num.setText(String.valueOf(pos + 1)); loadPageAsync(pages.get(pos), cw, iv, false); return cell;
+            num.setText(String.valueOf(pos + 1)); if (cell.getChildCount() > 2) cell.getChildAt(2).setVisibility(isPageFav(pages.get(pos)) ? View.VISIBLE : View.GONE);
+            loadPageAsync(pages.get(pos), cw, iv, false); return cell;
         }
     }
 
@@ -788,17 +929,28 @@ public class AlbumScreen {
         public long getItemId(int i) { return i; }
         public View getView(int pos, View cv, ViewGroup p) {
             int sw = screenW();
-            ImageView iv = (cv instanceof ImageView) ? (ImageView) cv : new ImageView(act);
-            iv.setScaleType(ImageView.ScaleType.FIT_XY);
+            FrameLayout row; ImageView iv; UiKit.TablerIconView hb;
+            if (cv instanceof FrameLayout) {
+                row = (FrameLayout) cv; iv = (ImageView) row.getChildAt(0); hb = (UiKit.TablerIconView) row.getChildAt(1);
+            } else {
+                row = new FrameLayout(act);
+                iv = new ImageView(act); iv.setScaleType(ImageView.ScaleType.FIT_XY);
+                row.addView(iv, new FrameLayout.LayoutParams(sw, (int)(sw * 1.4f)));
+                hb = new UiKit.TablerIconView(act, UiKit.TablerIconView.HEART); hb.setState(0xFFFF1744, true, true);
+                FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(UiKit.dp(act, 17), UiKit.dp(act, 17), Gravity.TOP | Gravity.START);
+                hlp.setMargins(UiKit.dp(act, 6), UiKit.dp(act, 6), 0, 0);
+                row.addView(hb, hlp);
+            }
             ViewGroup.LayoutParams lp = iv.getLayoutParams();
-            if (lp == null) iv.setLayoutParams(new AbsListView.LayoutParams(sw, (int)(sw * 1.4f)));
-            loadPageAsync(pages.get(pos), sw, iv, true); return iv;
+            if (lp != null && lp.width != sw) { lp.width = sw; lp.height = (int)(sw * 1.4f); iv.setLayoutParams(lp); }
+            hb.setVisibility(isPageFav(pages.get(pos)) ? View.VISIBLE : View.GONE);
+            loadPageAsync(pages.get(pos), sw, iv, true);
+            return row;
         }
     }
-
     private static class ZoomLayout extends FrameLayout {
         private float scale = 1f, posX = 0f, posY = 0f, lastX = 0f, lastY = 0f;
-        private boolean isScaling = false;
+        private boolean isScaling = false; public boolean isPanning = false;
         private final ScaleGestureDetector sgd;
         public Runnable onCenterTap;
 
@@ -834,10 +986,10 @@ public class AlbumScreen {
         public boolean dispatchTouchEvent(MotionEvent ev) {
             sgd.onTouchEvent(ev);
             int act = ev.getActionMasked();
-            if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) isScaling = false;
+            if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) { isScaling = false; isPanning = false; }
             if (act == MotionEvent.ACTION_DOWN) { lastX = ev.getX(); lastY = ev.getY(); }
             else if (act == MotionEvent.ACTION_MOVE && scale > 1.01f && !isScaling && ev.getPointerCount() == 1) {
-                posX += (ev.getX() - lastX) * 1.45f; posY += (ev.getY() - lastY) * 1.45f; clamp();
+                isPanning = true; posX += (ev.getX() - lastX) * 1.45f; posY += (ev.getY() - lastY) * 1.45f; clamp();
                 lastX = ev.getX(); lastY = ev.getY(); invalidate(); return true;
             }
             if (isScaling || ev.getPointerCount() > 1) return true;
@@ -852,6 +1004,30 @@ public class AlbumScreen {
         protected void dispatchDraw(Canvas c) {
             c.save(); c.translate(posX, posY); c.scale(scale, scale);
             super.dispatchDraw(c); c.restore();
+        }
+    }
+
+    private static class FlashHeartView extends View {
+        private long startMs = 0L; private boolean isFav = true;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); private final Path path = new Path();
+        public FlashHeartView(Context c) { super(c); setWillNotDraw(false); }
+        public void trigger(boolean fav) { isFav = fav; startMs = android.os.SystemClock.uptimeMillis(); postInvalidateOnAnimation(); }
+        @Override protected void onDraw(Canvas c) {
+            if (startMs == 0L) return;
+            float el = (android.os.SystemClock.uptimeMillis() - startMs) / 520f;
+            if (el >= 1f) { startMs = 0L; return; }
+            float sc = el < 0.3f ? (0.4f + 0.85f * (el / 0.3f)) : (1.25f - 0.15f * ((el - 0.3f) / 0.7f));
+            int alpha = el < 0.45f ? 245 : (int)(245f * (1f - (el - 0.45f) / 0.55f));
+            float cx = getWidth() * 0.5f, cy = getHeight() * 0.5f, s = UiKit.dp(getContext(), 4.2f) * sc;
+            c.save(); c.translate(cx - 12f * s, cy - 12f * s); path.reset();
+            path.moveTo(12f * s, 20.2f * s); path.lineTo(4.2f * s, 12.5f * s);
+            path.cubicTo(1.5f * s, 9.7f * s, 3.6f * s, 4.8f * s, 7.6f * s, 4.8f * s);
+            path.cubicTo(9.8f * s, 4.8f * s, 11.2f * s, 6.0f * s, 12f * s, 7.3f * s);
+            path.cubicTo(12.8f * s, 6.0f * s, 14.2f * s, 4.8f * s, 16.4f * s, 4.8f * s);
+            path.cubicTo(20.4f * s, 4.8f * s, 22.5f * s, 9.7f * s, 19.8f * s, 12.5f * s); path.close();
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3.5f * s); p.setColor(Color.argb(alpha, 0, 0, 0)); c.drawPath(path, p);
+            p.setStyle(Paint.Style.FILL); p.setColor(isFav ? Color.argb(alpha, 255, 23, 68) : Color.argb(alpha, 210, 210, 210)); c.drawPath(path, p);
+            c.restore(); postInvalidateOnAnimation();
         }
     }
 }

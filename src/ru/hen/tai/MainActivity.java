@@ -18,22 +18,22 @@ import java.lang.reflect.Method;
 import java.util.*;
 
 public class MainActivity extends Activity implements CatalogModals.Callbacks {
-    private ComicRepo repo;
+    private ComicRepo repo; private DbStore dbStore; private Map<String, Long> favAddedMap = new HashMap<>();
     private SwipeDeckView deck;
     private List<ComicItem> allComics = new ArrayList<>(), filtered = new ArrayList<>();
     private List<TagItem> allTags = new ArrayList<>();
     private Set<String> selectedTags = new HashSet<>(), favSet = new HashSet<>(), todoSet = new HashSet<>();
     private String curSort = "date_desc", curTagType = "all", curTagSort = "pop", albumQuery = "", tagQuery = "";
-    private int curCols = 4, curSubCols = 3;
+    private String favSort = "group", favSubType = "all"; private int curCols = 4, curSubCols = 3;
     private boolean favOnly = false, todoOnly = false, isExternalView = false;
 
     private EditText albumSearch, tagSearch;
-    private TextView countTv, clearAlbumBtn, clearTagBtn, sortBtn, colsBtn, tagTypeBtn, tagSortBtn;
+    private TextView favSortBtn, countTv, clearAlbumBtn, clearTagBtn, sortBtn, colsBtn, tagTypeBtn, tagSortBtn;
     private FrameLayout favFilterBtn, todoFilterBtn;
     private UiKit.TablerIconView favIcon, todoIcon;
     private CatalogModals.FlowLayout chipsBox, tagsBox;
     private ScrollView tagsScroll, pathScroll;
-    private LinearLayout pathBox;
+    private LinearLayout pathBox, favTabsBar;
     private GridView mainGrid;
     private CatalogAdapter mainAdapter, activeSubAdapter;
     private ComicItem activeSubGroup;
@@ -79,12 +79,12 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         CoverLoader.use32Bit = getSharedPreferences("ComicPrefs", MODE_PRIVATE).getBoolean("nj_32bit", true);
         UiKit.applyColorMode(this);
         ThemeManager.init(this);
-        repo = new ComicRepo(this);
+        repo = new ComicRepo(this); dbStore = new DbStore(this);
         ComicRepo.cleanDir(new File(getCacheDir(), "avif_tmp"));
         SharedPreferences sp = getSharedPreferences("ComicPrefs", MODE_PRIVATE);
         curCols = sp.getInt("nj_cols", 4);
         curSubCols = sp.getInt("nj_sub_cols", 3);
-        curSort = normalizeSort(sp.getString("nj_sort", "date_desc"));
+        curSort = normalizeSort(sp.getString("nj_sort", "date_desc")); favSort = sp.getString("nj_fav_sort_v2", "group_fav");
         favSet = repo.getStringSetPref("favorites_json");
         todoSet = repo.getStringSetPref("todo_json");
 
@@ -153,6 +153,15 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         sortBtn = ddButton(sortLabel(curSort) + " ▾"); sortBtn.setOnClickListener(v -> showSortMenu(v)); row1.addView(sortBtn, marginLeft(p5));
         colsBtn = ddButton(activeCols() + " ▾"); colsBtn.setOnClickListener(v -> showColsMenu(v, false)); row1.addView(colsBtn, marginLeft(p5));
 
+        favSortBtn = new TextView(this);
+        favSortBtn.setText(favSortLabel(favSort) + " ▾");
+        favSortBtn.setTextColor(0xFFFF8FA3);
+        favSortBtn.setTextSize(11.5f);
+        favSortBtn.setBackground(UiKit.boxBg(0x26FF4D6D, 0xFFFF4D6D, 1, UiKit.dp(this, 6)));
+        favSortBtn.setPadding(UiKit.dp(this, 7), UiKit.dp(this, 6), UiKit.dp(this, 7), UiKit.dp(this, 6));
+        favSortBtn.setVisibility(View.GONE);
+        favSortBtn.setOnClickListener(v -> showFavSortMenu(v));
+        row1.addView(favSortBtn, marginLeft(p5));
         favIcon = new UiKit.TablerIconView(this, UiKit.TablerIconView.HEART);
         favFilterBtn = iconButton(favIcon);
         favFilterBtn.setOnClickListener(v -> { favOnly = !favOnly; updateFilterBtns(); filterAndRender(); });
@@ -337,8 +346,90 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         tagsScroll.setVisibility(vis.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
+    private void renderFavTabs(int cGrp, int cFld, int cPic) {
+        if (favTabsBar == null) return;
+        favTabsBar.setVisibility(favOnly ? View.VISIBLE : View.GONE);
+        if (!favOnly) return;
+        favTabsBar.removeAllViews();
+        String[][] tabs = {{"all", "Все (" + (cGrp + cFld + cPic) + ")"}, {"grp", "Группы (" + cGrp + ")"}, {"fld", "Папки (" + cFld + ")"}, {"pic", "Графика (" + cPic + ")"}};
+        for (int i = 0; i < tabs.length; i++) {
+            final String k = tabs[i][0];
+            boolean act = favSubType.equals(k);
+            TextView b = new TextView(this);
+            b.setText(tabs[i][1]);
+            b.setTextSize(11.5f);
+            b.setGravity(Gravity.CENTER);
+            b.setTextColor(act ? Color.BLACK : 0xFFDDDDDD);
+            if (act) b.setTypeface(null, Typeface.BOLD);
+            b.setBackground(UiKit.boxBg(act ? ThemeManager.get().accent : 0xFF1E1E1E, act ? ThemeManager.get().accent : 0xFF444444, 1, UiKit.dp(this, 6)));
+            b.setPadding(UiKit.dp(this, 6), UiKit.dp(this, 5), UiKit.dp(this, 6), UiKit.dp(this, 5));
+            b.setOnClickListener(v -> { favSubType = k; filterAndRender(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            if (i > 0) lp.leftMargin = UiKit.dp(this, 4);
+            favTabsBar.addView(b, lp);
+        }
+    }
     private void filterAndRender() {
         filtered.clear();
+        if (favOnly) {
+            pathScroll.setVisibility(View.GONE);
+            mainGrid.setVisibility(View.VISIBLE);
+            favAddedMap.clear(); dbStore.syncFromDbs(favSet, todoSet, favAddedMap);
+            List<ComicItem> fGrp = new ArrayList<>(), fFld = new ArrayList<>(), fPic = new ArrayList<>();
+            for (ComicItem c : allComics) {
+                if (!favSet.contains(c.path)) continue;
+                if (!albumQuery.isEmpty() && !c.folder.toLowerCase().contains(albumQuery)) continue;
+                if (!selectedTags.isEmpty() && (c.isGroup || !c.tags.containsAll(selectedTags))) continue;
+                if (c.isGroup) fGrp.add(c); else fFld.add(c);
+            }
+            if (selectedTags.isEmpty()) {
+                for (DbStore.FavPic fp : dbStore.getAllFavPics()) {
+                    if (!albumQuery.isEmpty() && !fp.fileName.toLowerCase().contains(albumQuery)) continue;
+                    ComicItem pi = new ComicItem();
+                    pi.folder = fp.fileName; pi.path = fp.uniqueKey(); pi.parentPath = fp.absPath;
+                    pi.orig = fp.entryName != null ? fp.entryName : ("file://" + fp.absPath);
+                    pi.cover = fp.entryName != null ? ("cbz://" + fp.absPath + "::" + fp.entryName) : ("file://" + fp.absPath); pi.orig = pi.cover;
+                    pi.isCbz = false; pi.mtime = fp.mtime; pi.fileMtime = fp.mtime;
+                    pi.sepBefore = true;
+                    fPic.add(pi);
+                }
+            }
+            renderFavTabs(fGrp.size(), fFld.size(), fPic.size());
+            Comparator<ComicItem> cmp = "date_asc_fav".equals(favSort)
+                ? (a, b) -> Long.compare(a.sepBefore ? a.mtime : (favAddedMap.containsKey(a.path) ? favAddedMap.get(a.path) : a.mtime), b.sepBefore ? b.mtime : (favAddedMap.containsKey(b.path) ? favAddedMap.get(b.path) : b.mtime))
+                : ("name_asc_fav".equals(favSort) ? (a, b) -> a.folder.compareToIgnoreCase(b.folder)
+                : ("name_desc_fav".equals(favSort) ? (a, b) -> b.folder.compareToIgnoreCase(a.folder)
+                : (a, b) -> Long.compare(b.sepBefore ? b.mtime : (favAddedMap.containsKey(b.path) ? favAddedMap.get(b.path) : b.mtime), a.sepBefore ? a.mtime : (favAddedMap.containsKey(a.path) ? favAddedMap.get(a.path) : a.mtime))));
+            if ("group_fav".equals(favSort) && "all".equals(favSubType)) {
+                Collections.sort(fGrp, cmp); Collections.sort(fFld, cmp); Collections.sort(fPic, cmp);
+                filtered.addAll(fGrp); filtered.addAll(fFld); filtered.addAll(fPic);
+                countTv.setText(String.valueOf(filtered.size()));
+                mainGrid.setVisibility(View.GONE);
+                pathScroll.setVisibility(View.VISIBLE);
+                pathBox.removeAllViews();
+                List<List<ComicItem>> blocks = new ArrayList<>();
+                if (!fGrp.isEmpty()) blocks.add(fGrp);
+                if (!fFld.isEmpty()) blocks.add(fFld);
+                if (!fPic.isEmpty()) blocks.add(fPic);
+                for (int bi = 0; bi < blocks.size(); bi++) {
+                    if (bi > 0) pathBox.addView(new UiKit.NeonDividerView(this), new LinearLayout.LayoutParams(-1, UiKit.dp(this, 14)));
+                    pathBox.addView(buildStaticGrid(blocks.get(bi)));
+                }
+            } else {
+                if ("all".equals(favSubType) || "grp".equals(favSubType)) filtered.addAll(fGrp);
+                if ("all".equals(favSubType) || "fld".equals(favSubType)) filtered.addAll(fFld);
+                if ("all".equals(favSubType) || "pic".equals(favSubType)) filtered.addAll(fPic);
+                if ("rnd_fav".equals(favSort)) Collections.shuffle(filtered);
+                else Collections.sort(filtered, cmp);
+                countTv.setText(String.valueOf(filtered.size()));
+                pathScroll.setVisibility(View.GONE);
+                mainGrid.setVisibility(View.VISIBLE);
+                mainAdapter.notifyDataSetChanged();
+                mainGrid.setSelection(0);
+            }
+            return;
+        }
+        if (favTabsBar != null) favTabsBar.setVisibility(View.GONE);
         if ("path".equals(curSort) && selectedTags.isEmpty() && !favOnly && !todoOnly && albumQuery.isEmpty()) {
             List<ComicItem> groups = new ArrayList<>(), direct = new ArrayList<>();
             for (ComicItem c : allComics) if (c.isRootChild) { if (c.isGroup) groups.add(c); else direct.add(c); }
@@ -380,7 +471,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
             for (int c = 0; c < cols; c++) {
                 int idx = i + c; if (idx >= items.size()) break;
                 final ComicItem it = items.get(idx); TileView tv = new TileView(this); tv.setTag(it.path);
-                tv.bind(it, favSet.contains(it.path), todoSet.contains(it.path));
+                tv.bind(it, it.sepBefore || favSet.contains(it.path), todoSet.contains(it.path));
                 tv.setOnClickListener(v -> { if (it.isGroup) openSubFolderScreen(it); else onOpenItem(it); });
                 tv.setOnLongClickListener(v -> {
                     UiKit.softVibrate(this);
@@ -439,7 +530,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         cnt.setTextColor(0xFFBBBBBB); cnt.setTextSize(12f); cnt.setPadding(UiKit.dp(this, 8), 0, UiKit.dp(this, 4), 0);
         hdr.addView(cnt);
         subRoot.addView(hdr, new FrameLayout.LayoutParams(-1, hh));
-        deck.push(subRoot, true);
+        attachSubScrollHide(subGrid, hdr); deck.push(subRoot, true);
     }
 
     private void attachGridClicks(final GridView gv, final List<ComicItem> list) {
@@ -456,12 +547,42 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         });
     }
 
+    private void attachSubScrollHide(final GridView gv, final View hdr) {
+        final boolean[] hidden = {false};
+        gv.setOnTouchListener(new View.OnTouchListener() {
+            float lastY = 0f;
+            public boolean onTouch(View view, MotionEvent ev) {
+                if (ev.getPointerCount() > 1) return false;
+                if (!gv.canScrollVertically(1) && !gv.canScrollVertically(-1)) {
+                    if (hidden[0]) { hidden[0] = false; hdr.animate().translationY(0f).setDuration(150).start(); }
+                    return false;
+                }
+                int a = ev.getActionMasked();
+                if (a == MotionEvent.ACTION_DOWN) lastY = ev.getY();
+                else if (a == MotionEvent.ACTION_MOVE) {
+                    float dy = ev.getY() - lastY;
+                    if (dy < -UiKit.dp(MainActivity.this, 12) && !hidden[0]) { hidden[0] = true; hdr.animate().translationY(-hdr.getHeight()).setDuration(180).start(); }
+                    else if (dy > UiKit.dp(MainActivity.this, 12) && hidden[0]) { hidden[0] = false; hdr.animate().translationY(0f).setDuration(180).start(); }
+                    lastY = ev.getY();
+                }
+                return false;
+            }
+        });
+    }
     @Override public void onOpenItem(ComicItem item) {
         if (activeAlbum != null) { activeAlbum.cleanup(); activeAlbum = null; }
+        if (item.sepBefore) {
+            File target = new File(item.parentPath);
+            String albPath = target.isFile() ? target.getAbsolutePath() : (target.getParentFile() != null ? target.getParentFile().getAbsolutePath() : item.parentPath);
+            String albTitle = new File(albPath).getName();
+            activeAlbum = new AlbumScreen(this, repo, deck, albPath, albTitle, item.folder, favSet, this::onDataChanged);
+            activeAlbum.open(true);
+            return;
+        }
         activeAlbum = new AlbumScreen(this, repo, deck, item.path, item.folder, null, favSet, this::onDataChanged);
         activeAlbum.open(true);
     }
-    @Override public void onDataChanged() { applyLoadedData(repo.loadCache()); }
+    @Override public void onDataChanged() { applyLoadedData(repo.loadCache()); if (favOnly) filterAndRender(); }
     @Override public void onBadgesChanged() {
         if ((favOnly || todoOnly) && deck.getDepth() <= 1) { filterAndRender(); return; }
         refreshVisibleBadges(mainGrid);
@@ -490,7 +611,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
             if (colsBtn != null) colsBtn.setText(cols + " ▾");
             if (mainGrid != null) mainGrid.setNumColumns(cols);
             if (mainAdapter != null) mainAdapter.setCols(cols);
-            if ("path".equals(curSort)) filterAndRender();
+            if ("path".equals(curSort) || (favOnly && "group_fav".equals(favSort))) filterAndRender();
             if (activeSubAdapter != null) activeSubAdapter.setCols(activeSubCols()); if (activeAlbum != null) activeAlbum.onConfigChanged();
         }, 60);
     }
@@ -552,6 +673,17 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
     private void updateFilterBtns() {
         favFilterBtn.setBackground(UiKit.boxBg(favOnly ? 0x26FF4D6D : 0xFF1E1E1E, favOnly ? 0xFFFF4D6D : 0xFF444444, 1, UiKit.dp(this, 6)));
         favIcon.setState(favOnly ? 0xFFFF4D6D : 0xFFDDDDDD, false, false);
+        if (favSortBtn != null) {
+            if (favOnly && favSortBtn.getVisibility() != View.VISIBLE) {
+                favSortBtn.setVisibility(View.VISIBLE);
+                favSortBtn.setAlpha(0f); favSortBtn.setTranslationX(UiKit.dp(this, 18));
+                favSortBtn.animate().alpha(1f).translationX(0f).setDuration(180).start();
+            } else if (!favOnly && favSortBtn.getVisibility() == View.VISIBLE) {
+                favSortBtn.animate().alpha(0f).translationX(UiKit.dp(this, 18)).setDuration(140).withEndAction(() -> {
+                    if (!favOnly) favSortBtn.setVisibility(View.GONE);
+                }).start();
+            }
+        }
         todoFilterBtn.setBackground(UiKit.boxBg(todoOnly ? 0x26FF1744 : 0xFF1E1E1E, todoOnly ? 0xFFFF1744 : 0xFF444444, 1, UiKit.dp(this, 6)));
         todoIcon.setState(todoOnly ? 0xFFFF1744 : 0xFFDDDDDD, false, false);
     }
@@ -560,11 +692,44 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         int c = 0; for (TagItem t : allTags) if ("all".equals(curTagType) || curTagType.equals(t.type)) c++;
         tagTypeBtn.setText(l + "(" + c + ") ▾");
     }
+    private String favSortLabel(String s) {
+        if ("date_desc_fav".equals(s)) return "По дате 🔻";
+        if ("date_asc_fav".equals(s)) return "По дате 🔺";
+        if ("name_asc_fav".equals(s)) return "По имени 🔺";
+        if ("name_desc_fav".equals(s)) return "По имени 🔻";
+        if ("rnd_fav".equals(s)) return "Рандом";
+        return "По группе";
+    }
+    private void showFavSortMenu(View anchor) {
+        PopupWindow pw = new PopupWindow(this); LinearLayout box = makePopupBox();
+        String[][] opts = {{"group_fav", "По группе"}, {"date_fav", "По дате"}, {"name_fav", "По имени"}, {"rnd_fav", "Рандом"}};
+        for (final String[] o : opts) {
+            final String key = o[0];
+            boolean act = favSort.equals(key) || ("date_fav".equals(key) && favSort.startsWith("date_")) || ("name_fav".equals(key) && favSort.startsWith("name_"));
+            String lbl = o[1];
+            if ("date_fav".equals(key) || "name_fav".equals(key)) {
+                boolean asc = favSort.contains("_asc_fav");
+                lbl += act ? (asc ? " 🔺" : " 🔻") : ("name_fav".equals(key) ? " 🔺" : " 🔻");
+            }
+            TextView tv = popupItem(lbl, act);
+            tv.setOnClickListener(v -> {
+                pw.dismiss();
+                if ("group_fav".equals(key) || "rnd_fav".equals(key)) favSort = key;
+                else if ("date_fav".equals(key)) favSort = "date_desc_fav".equals(favSort) ? "date_asc_fav" : "date_desc_fav";
+                else if ("name_fav".equals(key)) favSort = "name_asc_fav".equals(favSort) ? "name_desc_fav" : "name_asc_fav";
+                favSortBtn.setText(favSortLabel(favSort) + " ▾");
+                getSharedPreferences("ComicPrefs", MODE_PRIVATE).edit().putString("nj_fav_sort_v2", favSort).apply();
+                filterAndRender();
+            });
+            box.addView(tv);
+        }
+        showPopup(pw, box, anchor);
+    }
     private String normalizeSort(String s) { if ("new".equals(s)) return "date_desc"; if ("old".equals(s)) return "date_asc"; if ("file".equals(s)) return "file_desc"; if ("az".equals(s)) return "name_asc"; if ("za".equals(s)) return "name_desc"; return s; }
-    private String sortLabel(String s) { if ("date_asc".equals(s)) return "По дате 🔺"; if ("file_desc".equals(s)) return "По картинке 🔻"; if ("file_asc".equals(s)) return "По картинке 🔺"; if ("name_asc".equals(s)) return "По имени 🔺"; if ("name_desc".equals(s)) return "По имени 🔻"; if ("rnd".equals(s)) return "Рандом"; if ("path".equals(s)) return "По пути"; return "По дате 🔻"; }
+    private String sortLabel(String s) { if ("date_asc".equals(s)) return "По дате 🔺"; if ("file_desc".equals(s)) return "По картинке 🔻"; if ("file_asc".equals(s)) return "По картинке 🔺"; if ("name_asc".equals(s)) return "По имени 🔺"; if ("name_desc".equals(s)) return "По имени 🔻"; if ("rnd".equals(s)) return "Рандом"; if ("path".equals(s)) return "По группе"; return "По дате 🔻"; }
     private void showSortMenu(View anchor) {
         PopupWindow pw = new PopupWindow(this); LinearLayout box = makePopupBox();
-        String[][] opts = {{"date", "По дате"}, {"file", "По картинке"}, {"name", "По имени"}, {"rnd", "Рандом"}, {"path", "По пути"}};
+        String[][] opts = {{"date", "По дате"}, {"file", "По картинке"}, {"name", "По имени"}, {"rnd", "Рандом"}, {"path", "По группе"}};
         for (final String[] o : opts) {
             final String key = o[0]; boolean act = curSort.equals(key) || curSort.startsWith(key + "_");
             String lbl = o[1];
@@ -595,7 +760,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
                 if (land) getSharedPreferences("ComicPrefs", MODE_PRIVATE).edit().putInt("nj_cols_land", val).apply();
                 else { curCols = val; getSharedPreferences("ComicPrefs", MODE_PRIVATE).edit().putInt("nj_cols", val).apply(); }
                 colsBtn.setText(val + " ▾"); mainGrid.setNumColumns(val); mainAdapter.setCols(val);
-                if ("path".equals(curSort)) filterAndRender();
+                if ("path".equals(curSort) || (favOnly && "group_fav".equals(favSort))) filterAndRender();
             });
             box.addView(tv);
         }
@@ -647,7 +812,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
             if (lp == null) tv.setLayoutParams(new AbsListView.LayoutParams(cw, ch));
             else if (lp.width != cw || lp.height != ch) { lp.width = cw; lp.height = ch; tv.setLayoutParams(lp); }
             ComicItem it = data.get(pos); tv.setTag(it.path);
-            tv.bind(it, favSet.contains(it.path), todoSet.contains(it.path));
+            tv.bind(it, it.sepBefore || favSet.contains(it.path), todoSet.contains(it.path));
             return tv;
         }
     }

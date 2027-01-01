@@ -11,6 +11,80 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 
 public class UiKit {
+    public static int getExtColor(String ext) {
+        if (ext == null) return 0xFFABB2BF;
+        String e = ext.toLowerCase();
+        if ("zip".equals(e)||"7z".equals(e)||"rar".equals(e)||"tar".equals(e)||"gz".equals(e)||"xz".equals(e)||"zst".equals(e)) return 0xFFE5C07B;
+        if ("cbz".equals(e)||"cbr".equals(e)||"cb7".equals(e)||"cbt".equals(e)) return 0xFFD19A66;
+        if ("iso".equals(e)||"img".equals(e)||"dmg".equals(e)||"vhd".equals(e)) return 0xFFBE5046;
+        if ("jpg".equals(e)||"jpeg".equals(e)||"png".equals(e)||"bmp".equals(e)||"tiff".equals(e)||"gif".equals(e)) return 0xFF61AFEF;
+        if ("webp".equals(e)||"avif".equals(e)||"heic".equals(e)||"jxl".equals(e)) return 0xFF56B6C2;
+        if ("svg".equals(e)||"eps".equals(e)||"ai".equals(e)||"cdr".equals(e)) return 0xFF3898EC;
+        if ("psd".equals(e)||"xcf".equals(e)||"raw".equals(e)||"cr2".equals(e)||"nef".equals(e)||"arw".equals(e)) return 0xFF4E78A0;
+        if ("mp4".equals(e)||"mkv".equals(e)||"avi".equals(e)||"mov".equals(e)||"webm".equals(e)||"flv".equals(e)||"wmv".equals(e)) return 0xFFC678DD;
+        if ("mp3".equals(e)||"aac".equals(e)||"ogg".equals(e)||"opus".equals(e)||"wma".equals(e)) return 0xFF98C379;
+        if ("flac".equals(e)||"wav".equals(e)||"alac".equals(e)||"ape".equals(e)) return 0xFF50A14F;
+        if ("pdf".equals(e)||"djvu".equals(e)||"exe".equals(e)||"msi".equals(e)||"apk".equals(e)||"appimage".equals(e)||"deb".equals(e)||"rpm".equals(e)) return 0xFFE06C75;
+        if ("doc".equals(e)||"docx".equals(e)||"odt".equals(e)||"rtf".equals(e)) return 0xFF7DAEA3;
+        if ("xls".equals(e)||"xlsx".equals(e)||"ods".equals(e)||"csv".equals(e)) return 0xFF89B482;
+        if ("epub".equals(e)||"fb2".equals(e)||"mobi".equals(e)||"azw3".equals(e)) return 0xFFD8A657;
+        if ("json".equals(e)||"xml".equals(e)||"yaml".equals(e)||"yml".equals(e)||"toml".equals(e)||"ini".equals(e)||"cfg".equals(e)) return 0xFF828997;
+        if ("py".equals(e)||"js".equals(e)||"ts".equals(e)||"html".equals(e)||"css".equals(e)||"cpp".equals(e)||"sh".equals(e)||"bat".equals(e)) return 0xFF7FBBB3;
+        return 0xFFABB2BF;
+    }
+    public static void styleFormatBadge(android.widget.TextView tv, String ext) {
+        int col = getExtColor(ext);
+        tv.setText(ext);
+        tv.setTextColor(col);
+        tv.setBackground(boxBg(0xCC000000, 0, 0, dp(tv.getContext(), 3)));
+    }
+    public static android.widget.TextView button(Context ctx, String text, int style) {
+        // style: 0=Filled(Accent), 1=Outlined, 2=Tonal, 3=Danger
+        ThemeManager.Scheme sc = ThemeManager.get();
+        android.widget.TextView b = new android.widget.TextView(ctx);
+        b.setText(text); b.setTextSize(13f); b.setGravity(android.view.Gravity.CENTER);
+        int bg = sc.accent, fg = android.graphics.Color.BLACK, st = 0;
+        if (style == 1) { bg = 0xFF1E1E1E; fg = 0xFFDDDDDD; st = sc.stroke; }
+        else if (style == 2) { bg = 0xFF2C2C2C; fg = 0xFFEEEEEE; }
+        else if (style == 3) { bg = 0xFFD32F2F; fg = android.graphics.Color.WHITE; }
+        if (style == 0 || style == 3) b.setTypeface(null, android.graphics.Typeface.BOLD);
+        b.setTextColor(fg);
+        b.setBackground(boxBg(bg, st, st != 0 ? 1 : 0, dp(ctx, 7)));
+        b.setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 12), dp(ctx, 10));
+        return b;
+    }
+    public static void showConfirmDialog(Context ctx, String titleStr, String msgStr, String okText, boolean danger, final Runnable onOk) {
+        final android.app.Dialog dlg = new android.app.Dialog(ctx);
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        if (dlg.getWindow() != null) dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        android.widget.LinearLayout box = new android.widget.LinearLayout(ctx);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setBackground(boxBg(0xFF1E1E1E, ThemeManager.get().stroke, 1, dp(ctx, 10)));
+        int p = dp(ctx, 16); box.setPadding(p, p, p, p);
+        android.widget.TextView tvTitle = new android.widget.TextView(ctx);
+        tvTitle.setText(titleStr); tvTitle.setTextColor(android.graphics.Color.WHITE);
+        tvTitle.setTextSize(15f); tvTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        tvTitle.setPadding(0, 0, 0, dp(ctx, 8)); box.addView(tvTitle);
+        if (msgStr != null && !msgStr.isEmpty()) {
+            android.widget.TextView tvMsg = new android.widget.TextView(ctx);
+            tvMsg.setText(msgStr); tvMsg.setTextColor(0xFFBBBBBB); tvMsg.setTextSize(13f);
+            tvMsg.setPadding(0, 0, 0, dp(ctx, 14)); box.addView(tvMsg);
+        }
+        android.widget.LinearLayout btns = new android.widget.LinearLayout(ctx);
+        android.widget.TextView bCancel = button(ctx, "Отмена", 2);
+        bCancel.setOnClickListener(v -> dlg.dismiss());
+        android.widget.TextView bOk = button(ctx, okText, danger ? 3 : 0);
+        bOk.setOnClickListener(v -> { dlg.dismiss(); if (onOk != null) onOk.run(); });
+        btns.addView(bCancel, new android.widget.LinearLayout.LayoutParams(0, -2, 1f));
+        android.widget.LinearLayout.LayoutParams olp = new android.widget.LinearLayout.LayoutParams(0, -2, 1f);
+        olp.leftMargin = dp(ctx, 8); btns.addView(bOk, olp);
+        box.addView(btns); dlg.setContentView(box);
+        if (dlg.getWindow() != null) dlg.getWindow().setLayout((int)(ctx.getResources().getDisplayMetrics().widthPixels * 0.86f), -2);
+        dlg.show();
+    }
+    public static void toast(Context ctx, String msg) {
+        android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show();
+    }
     public static void showMenuAtTouch(android.widget.PopupWindow pw, View menu, View root, float rawX, float rawY) {
         menu.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         int mw = menu.getMeasuredWidth(), mh = menu.getMeasuredHeight();
@@ -100,16 +174,13 @@ public class UiKit {
             float w = getWidth(), h = getHeight(), pad = dp(getContext(), 3), r = dp(getContext(), 5);
             rf.set(pad, pad, w - pad, h - pad);
             if (checked) {
-                p.setStyle(Paint.Style.FILL);
-                p.setColor(ThemeManager.get().accent);
+                p.setStyle(Paint.Style.FILL); p.setColor(ThemeManager.get().accent);
                 c.drawRoundRect(rf, r, r, p);
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(dp(getContext(), 2.1f));
-                p.setColor(Color.BLACK);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(dp(getContext(), 2.2f)); p.setColor(Color.BLACK);
                 path.reset();
-                path.moveTo(w * 0.28f, h * 0.52f);
-                path.lineTo(w * 0.44f, h * 0.68f);
-                path.lineTo(w * 0.73f, h * 0.34f);
+                path.moveTo(w * 0.27f, h * 0.52f);
+                path.lineTo(w * 0.44f, h * 0.69f);
+                path.lineTo(w * 0.74f, h * 0.33f);
                 c.drawPath(path, p);
             } else {
                 p.setStyle(Paint.Style.FILL);
@@ -144,7 +215,7 @@ public class UiKit {
     }
 
     public static class TablerIconView extends View {
-        public static final int HEART = 1, HOURGLASS = 2, REFRESH = 3, SETTINGS = 4, BACK = 5, SUN = 6, CROP = 7, READ_MODE = 8, ROTATE = 9;
+        public static final int HEART = 1, HOURGLASS = 2, REFRESH = 3, SETTINGS = 4, BACK = 5, SUN = 6, CROP = 7, READ_MODE = 8, ROTATE = 9, TRASH = 10;
         private final int type;
         private int color = 0xFFDDDDDD;
         private boolean filled = false;
@@ -188,9 +259,9 @@ public class UiKit {
             if (type == HEART) {
                 float sc = 1f;
                 if (animStart > 0L) {
-                    if (animT < 0.45f) sc = 1f + 0.34f * (animT / 0.45f);
-                    else if (animT < 0.78f) sc = 1.34f - 0.44f * ((animT - 0.45f) / 0.33f);
-                    else sc = 0.90f + 0.10f * ((animT - 0.78f) / 0.22f);
+                    if (animT < 0.38f) sc = 1f + 0.85f * (animT / 0.38f);
+                    else if (animT < 0.74f) sc = 1.85f - 1.05f * ((animT - 0.38f) / 0.36f);
+                    else sc = 0.80f + 0.20f * ((animT - 0.74f) / 0.26f);
                 }
                 c.save();
                 c.scale(sc, sc, 12f * s, 12.5f * s);
@@ -202,10 +273,14 @@ public class UiKit {
                 path.cubicTo(20.4f * s, 4.8f * s, 22.5f * s, 9.7f * s, 19.8f * s, 12.5f * s);
                 path.close();
                 if (outlineBlack) {
-                    p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3.4f * s); p.setColor(Color.BLACK);
+                    p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3.6f * s); p.setColor(Color.BLACK);
                     c.drawPath(path, p);
                 }
-                p.setStyle(filled ? Paint.Style.FILL : Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
+                if (filled) {
+                    p.setStyle(Paint.Style.FILL); p.setColor(color);
+                    c.drawPath(path, p);
+                }
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
                 c.drawPath(path, p);
                 c.restore();
             } else if (type == HOURGLASS) {
@@ -264,6 +339,21 @@ public class UiKit {
                 c.drawLine(12.6f * s, 4.5f * s, 9.6f * s, 2.2f * s, p);
                 c.drawLine(12.6f * s, 4.5f * s, 9.8f * s, 7.2f * s, p);
                 c.restore();
+            } else if (type == TRASH) {
+                float lidAng = (animStart > 0L) ? (-36f * (float) Math.sin(animT * Math.PI)) : 0f;
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
+                c.save(); c.rotate(lidAng, 4.5f * s, 7f * s);
+                c.drawLine(4f * s, 7f * s, 20f * s, 7f * s, p);
+                c.drawLine(9.5f * s, 7f * s, 9.5f * s, 4.5f * s, p);
+                c.drawLine(9.5f * s, 4.5f * s, 14.5f * s, 4.5f * s, p);
+                c.drawLine(14.5f * s, 4.5f * s, 14.5f * s, 7f * s, p);
+                c.restore();
+                c.drawLine(10f * s, 11f * s, 10f * s, 17f * s, p);
+                c.drawLine(14f * s, 11f * s, 14f * s, 17f * s, p);
+                path.moveTo(5.5f * s, 7f * s); path.lineTo(6.5f * s, 19f * s);
+                path.quadTo(6.6f * s, 20.5f * s, 8.2f * s, 20.5f * s); path.lineTo(15.8f * s, 20.5f * s);
+                path.quadTo(17.4f * s, 20.5f * s, 17.5f * s, 19f * s); path.lineTo(18.5f * s, 7f * s);
+                c.drawPath(path, p);
             }
             if (animStart > 0L) {
                 float el = (android.os.SystemClock.uptimeMillis() - animStart) / (float) animDur;

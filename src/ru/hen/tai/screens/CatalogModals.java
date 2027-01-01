@@ -341,11 +341,11 @@ public class CatalogModals {
         }});
         entries.add(new Object[]{isFav ? "Убрать из избранного" : "В избранное", false, (Runnable)() -> {
             if (isFav) favSet.remove(item.path); else favSet.add(item.path);
-            repo.saveStringSetPref("favorites_json", favSet); cb.onBadgesChanged();
+            repo.saveStringSetPref("favorites_json", favSet); new DbStore(ctx).setItemFlags(item.path, favSet.contains(item.path), todoSet.contains(item.path)); cb.onBadgesChanged();
         }});
         entries.add(new Object[]{isTodo ? "Убрать из проверки" : "Проверить источник", false, (Runnable)() -> {
             if (isTodo) todoSet.remove(item.path); else todoSet.add(item.path);
-            repo.saveStringSetPref("todo_json", todoSet); cb.onBadgesChanged();
+            repo.saveStringSetPref("todo_json", todoSet); new DbStore(ctx).setItemFlags(item.path, favSet.contains(item.path), todoSet.contains(item.path)); cb.onBadgesChanged();
         }});
         entries.add(new Object[]{"Переименовать", false, (Runnable)() -> showRename(ctx, repo, item, favSet, todoSet, cb)});
         entries.add(new Object[]{"Удалить", true, (Runnable)() -> showDelete(ctx, repo, item, favSet, todoSet, cb)});
@@ -378,14 +378,28 @@ public class CatalogModals {
             }).show();
     }
     private static void showDelete(final Context ctx, final ComicRepo repo, final ComicItem item, final Set<String> favSet, final Set<String> todoSet, final Callbacks cb) {
-        new AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Удалить папку?").setMessage(item.path).setNegativeButton("Отмена", null)
-            .setPositiveButton("Удалить", (d, w) -> {
-                if (repo.deleteItem(item.path)) {
-                    favSet.remove(item.path); repo.saveStringSetPref("favorites_json", favSet);
-                    todoSet.remove(item.path); repo.saveStringSetPref("todo_json", todoSet);
+        boolean isPic = item.sepBefore || ComicRepo.isImg(item.path.toLowerCase());
+        String title = isPic ? "Удалить изображение" : (item.isCbz ? "Удалить архив" : "Удалить папку");
+        String msg = isPic ? item.folder : item.path;
+        UiKit.showConfirmDialog(ctx, title, msg, "Удалить", true, () -> {
+            if (item.sepBefore) {
+                int sep = item.path.indexOf("::");
+                String fPath = sep != -1 ? item.path.substring(0, sep) : item.parentPath;
+                String entry = sep != -1 ? item.path.substring(sep + 2) : null;
+                boolean ok = false;
+                if (entry != null) ok = repo.deleteCbzEntry(new java.io.File(fPath), entry);
+                else ok = new java.io.File(fPath).delete();
+                if (ok) {
+                    new DbStore(ctx).setPicFav(fPath, entry, false, 0);
+                    UiKit.toast(ctx, "Изображение удалено");
                     cb.onDataChanged();
                 }
-            }).show();
+            } else if (repo.deleteItem(item.path)) {
+                favSet.remove(item.path); repo.saveStringSetPref("favorites_json", favSet);
+                todoSet.remove(item.path); repo.saveStringSetPref("todo_json", todoSet);
+                cb.onDataChanged();
+            }
+        });
     }
     public static TextView tagChip(Context ctx, String label, String type, boolean active, boolean bold) {
         TextView tv = new TextView(ctx); tv.setText(label); tv.setTextSize(12f);

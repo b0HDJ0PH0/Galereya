@@ -12,7 +12,7 @@ import android.util.TypedValue;
 import android.view.*;
 import android.widget.*;
 
-public class TileView extends FrameLayout {
+public class TileView extends FrameLayout { public static boolean showBadges = true;
     private final ImageView img;private View glass;
     private final TextView fallback, cbzBadge;
     private final LinearLayout badges;
@@ -86,6 +86,20 @@ public class TileView extends FrameLayout {
         badges.setVisibility((isFav || isTodo) ? VISIBLE : GONE);
     }
 
+    public static String detectFormatBadge(ComicItem it) {
+        if (!showBadges || it == null) return "";
+        if (it.isCbz && !it.sepBefore) return "CBZ";
+        if (!it.sepBefore && !it.isGroup && (it.orig == null || it.orig.isEmpty())) return "";
+        String src = (it.orig != null && !it.orig.isEmpty()) ? it.orig : (it.sepBefore ? it.folder : "");
+        int q = src.indexOf('?'); if (q != -1) src = src.substring(0, q);
+        int dot = src.lastIndexOf('.');
+        if (dot != -1 && dot < src.length() - 1) {
+            String ext = src.substring(dot + 1).toUpperCase();
+            if ("JPEG".equals(ext)) ext = "JPG";
+            if (ext.length() <= 5) return ext;
+        }
+        return "";
+    }
     public void bind(ComicItem it, boolean isFav, boolean isTodo) {
         resetPress();
         if (bgNorm == null) {
@@ -96,7 +110,7 @@ public class TileView extends FrameLayout {
         int pad = it.isGroup ? UiKit.dp(getContext(), 1.5f) : 0;
         setPadding(pad, pad, pad, pad);
         updateBadges(isFav, isTodo);
-        cbzBadge.setVisibility(it.isCbz ? VISIBLE : GONE);
+        String fmt = detectFormatBadge(it); if (!fmt.isEmpty()) { UiKit.styleFormatBadge(cbzBadge, fmt); cbzBadge.setVisibility(VISIBLE); } else { cbzBadge.setVisibility(GONE); }
 
         fallback.setText(it.folder);
         if ((it.cover != null && !it.cover.isEmpty()) || (it.orig != null && !it.orig.isEmpty())) {

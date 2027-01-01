@@ -55,6 +55,29 @@ public class CoverLoader {
 
     private static Bitmap decodeUri(String u) {
         try {
+            if (u.startsWith("cbz://")) {
+                String raw = u.substring(6);
+                int sep = raw.indexOf("::");
+                if (sep == -1) return null;
+                File cbz = new File(raw.substring(0, sep));
+                String entry = raw.substring(sep + 2);
+                if (!cbz.exists()) return null;
+                try (java.util.zip.ZipFile zf = new java.util.zip.ZipFile(cbz)) {
+                    java.util.zip.ZipEntry ze = zf.getEntry(entry);
+                    if (ze == null) return null;
+                    if (entry.toLowerCase().endsWith(".avif") && AvifNative.isAvailable()) {
+                        try (java.io.InputStream is = zf.getInputStream(ze)) { return AvifNative.decodeStream(is, 540); }
+                    }
+                    BitmapFactory.Options o = new BitmapFactory.Options();
+                    o.inJustDecodeBounds = true;
+                    try (java.io.InputStream is1 = zf.getInputStream(ze)) { BitmapFactory.decodeStream(is1, null, o); }
+                    int s = 1;
+                    while ((o.outWidth / s) > 640 || (o.outHeight / s) > 960) s *= 2;
+                    o.inJustDecodeBounds = false; o.inSampleSize = s;
+                    o.inPreferredConfig = use32Bit ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
+                    try (java.io.InputStream is2 = zf.getInputStream(ze)) { return BitmapFactory.decodeStream(is2, null, o); }
+                }
+            }
             String p = u.startsWith("file://") ? u.substring(7) : u;
             int q = p.indexOf('?'); if (q != -1) p = p.substring(0, q);
             File f = new File(p); if (!f.exists()) return null;
