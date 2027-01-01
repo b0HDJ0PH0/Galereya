@@ -58,6 +58,7 @@ public class CoverLoader {
             String p = u.startsWith("file://") ? u.substring(7) : u;
             int q = p.indexOf('?'); if (q != -1) p = p.substring(0, q);
             File f = new File(p); if (!f.exists()) return null;
+            if (f.getName().toLowerCase().endsWith(".avif") && AvifNative.isAvailable()) return AvifNative.decodeFile(f, 540);
             BitmapFactory.Options o = new BitmapFactory.Options();
             o.inJustDecodeBounds = true;
             BitmapFactory.decodeFile(f.getAbsolutePath(), o);

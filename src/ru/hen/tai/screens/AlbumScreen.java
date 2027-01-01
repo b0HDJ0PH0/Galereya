@@ -317,6 +317,7 @@ public class AlbumScreen {
         pool.execute(() -> {
             if (memCache.get(key) != null) return;
             try {
+                if (item.sortKey.toLowerCase().endsWith(".avif") && AvifNative.isAvailable()) { Bitmap tmp; if (item.entryName != null && cbzZip != null) { InputStream is = cbzZip.getInputStream(cbzZip.getEntry(item.entryName)); tmp = AvifNative.decodeStream(is, tw); is.close(); } else tmp = AvifNative.decodeFile(item.file, tw); if (tmp != null && cropBorders) tmp = autoCropBitmap(tmp); if (tmp != null) memCache.put(key, tmp); return; }
                 BitmapFactory.Options o = new BitmapFactory.Options(); o.inJustDecodeBounds = true;
                 if (item.entryName != null && cbzZip != null) { InputStream is = cbzZip.getInputStream(cbzZip.getEntry(item.entryName)); BitmapFactory.decodeStream(is, null, o); is.close(); }
                 else BitmapFactory.decodeFile(item.file.getAbsolutePath(), o);
@@ -658,6 +659,28 @@ public class AlbumScreen {
         Bitmap c = memCache.get(key);
         if (c != null) { applyBitmap(iv, c, fw); return; }
         if (iv != rtlPageView) iv.setImageDrawable(null);
+        if (item.sortKey.toLowerCase().endsWith(".avif") && AvifNative.isAvailable()) {
+            if (!pool.isShutdown()) pool.execute(() -> {
+                if (!key.equals(iv.getTag())) return;
+                try {
+                    Bitmap tmp;
+                    if (item.entryName != null && cbzZip != null) {
+                        InputStream is = cbzZip.getInputStream(cbzZip.getEntry(item.entryName));
+                        tmp = AvifNative.decodeStream(is, tw);
+                        is.close();
+                    } else {
+                        tmp = AvifNative.decodeFile(item.file, tw);
+                    }
+                    if (tmp != null && fw && cropBorders) tmp = autoCropBitmap(tmp);
+                    final Bitmap bmp = tmp;
+                    if (bmp != null) {
+                        memCache.put(key, bmp);
+                        ui.post(() -> { if (key.equals(iv.getTag())) applyBitmap(iv, bmp, fw); });
+                    }
+                } catch (Exception ignored) {}
+            });
+            return;
+        }
         if (item.sortKey.toLowerCase().endsWith(".avif") && Build.VERSION.SDK_INT < 31) {
             final File disk = new File(new File(act.getCacheDir(), "avif_t"), Math.abs(key.hashCode()) + ".jpg");
             if (!fw && disk.exists() && disk.length() > 0) {
@@ -674,6 +697,7 @@ public class AlbumScreen {
         if (!pool.isShutdown()) pool.execute(() -> {
             if (!key.equals(iv.getTag())) return;
             try {
+                if (item.sortKey.toLowerCase().endsWith(".avif") && AvifNative.isAvailable()) { Bitmap tmp; if (item.entryName != null && cbzZip != null) { InputStream is = cbzZip.getInputStream(cbzZip.getEntry(item.entryName)); tmp = AvifNative.decodeStream(is, tw); is.close(); } else tmp = AvifNative.decodeFile(item.file, tw); if (tmp != null && cropBorders) tmp = autoCropBitmap(tmp); if (tmp != null) memCache.put(key, tmp); return; }
                 BitmapFactory.Options o = new BitmapFactory.Options(); o.inJustDecodeBounds = true;
                 if (item.entryName != null && cbzZip != null) { InputStream is = cbzZip.getInputStream(cbzZip.getEntry(item.entryName)); BitmapFactory.decodeStream(is, null, o); is.close(); }
                 else BitmapFactory.decodeFile(item.file.getAbsolutePath(), o);
