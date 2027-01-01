@@ -130,6 +130,12 @@ public class CatalogModals {
         box.addView(cacheRow, crLp);
 
         final android.content.SharedPreferences prefs = ctx.getSharedPreferences("ComicPrefs", Context.MODE_PRIVATE);
+        final boolean orig32 = prefs.getBoolean("nj_32bit", true);
+        final boolean origWide = prefs.getBoolean("nj_wide_color", true);
+        final boolean origBdg = prefs.getBoolean("show_fmt_badges", true);
+        final boolean[] draft = {orig32, origWide, origBdg};
+        final boolean[] saved = {false};
+
         LinearLayout swBox = new LinearLayout(ctx); swBox.setOrientation(LinearLayout.VERTICAL);
         swBox.setBackground(UiKit.boxBg(0xFF141414, 0xFF333333, 1, UiKit.dp(ctx, 6)));
         swBox.setPadding(UiKit.dp(ctx, 10), UiKit.dp(ctx, 8), UiKit.dp(ctx, 10), UiKit.dp(ctx, 8));
@@ -138,9 +144,9 @@ public class CatalogModals {
         TextView t32 = new TextView(ctx); t32.setText("32-битный цвет (ARGB_8888)"); t32.setTextColor(0xFFDDDDDD); t32.setTextSize(12f);
         r32.addView(t32, new LinearLayout.LayoutParams(0, -2, 1f));
         MorphIconSwitch sw32 = new MorphIconSwitch(ctx);
-        sw32.setChecked(prefs.getBoolean("nj_32bit", true));
+        sw32.setChecked(orig32);
         sw32.setOnCheckedChangeListener((v, ch) -> {
-            prefs.edit().putBoolean("nj_32bit", ch).apply();
+            draft[0] = ch;
             CoverLoader.use32Bit = ch;
             CoverLoader.clearMem();
             cb.onDataChanged();
@@ -153,10 +159,10 @@ public class CatalogModals {
         TextView tWide = new TextView(ctx); tWide.setText("Wide Color Gamut (широкий охват)"); tWide.setTextColor(0xFFDDDDDD); tWide.setTextSize(12f);
         rWide.addView(tWide, new LinearLayout.LayoutParams(0, -2, 1f));
         MorphIconSwitch swWide = new MorphIconSwitch(ctx);
-        swWide.setChecked(prefs.getBoolean("nj_wide_color", true));
+        swWide.setChecked(origWide);
         swWide.setOnCheckedChangeListener((v, ch) -> {
-            prefs.edit().putBoolean("nj_wide_color", ch).apply();
-            if (ctx instanceof android.app.Activity) UiKit.applyColorMode((android.app.Activity) ctx);
+            draft[1] = ch;
+            if (ctx instanceof android.app.Activity) UiKit.applyColorMode((android.app.Activity) ctx, ch);
         });
         rWide.addView(swWide, new LinearLayout.LayoutParams(UiKit.dp(ctx, 54), UiKit.dp(ctx, 28)));
         swBox.addView(rWide, rwLp);
@@ -170,9 +176,9 @@ public class CatalogModals {
         TextView tBdg = new TextView(ctx); tBdg.setText("Плашки форматов (CBZ, AVIF...)"); tBdg.setTextColor(0xFFDDDDDD); tBdg.setTextSize(12f);
         rBdg.addView(tBdg, new LinearLayout.LayoutParams(0, -2, 1f));
         MorphIconSwitch swBdg = new MorphIconSwitch(ctx);
-        swBdg.setChecked(prefs.getBoolean("show_fmt_badges", true));
+        swBdg.setChecked(origBdg);
         swBdg.setOnCheckedChangeListener((v, ch) -> {
-            prefs.edit().putBoolean("show_fmt_badges", ch).apply();
+            draft[2] = ch;
             TileView.showBadges = ch;
             cb.onDataChanged();
         });
@@ -182,11 +188,27 @@ public class CatalogModals {
         LinearLayout.LayoutParams swBoxLp = new LinearLayout.LayoutParams(-1, -2); swBoxLp.bottomMargin = UiKit.dp(ctx, 12);
         box.addView(swBox, swBoxLp);
 
+        dlg.setOnDismissListener(d -> {
+            if (!saved[0]) {
+                boolean needRefresh = (CoverLoader.use32Bit != orig32) || (TileView.showBadges != origBdg);
+                CoverLoader.use32Bit = orig32;
+                TileView.showBadges = origBdg;
+                if (ctx instanceof android.app.Activity) UiKit.applyColorMode((android.app.Activity) ctx, origWide);
+                if (needRefresh) { CoverLoader.clearMem(); cb.onDataChanged(); }
+            }
+        });
+
         LinearLayout btns = new LinearLayout(ctx);
         TextView bCancel = actionBtn(ctx, "Отмена", 0xFF333333, 0xFFCCCCCC);
         bCancel.setOnClickListener(v -> dlg.dismiss());
         TextView bSave = actionBtn(ctx, "Сохранить", ThemeManager.get().accent, Color.BLACK);
         bSave.setOnClickListener(v -> {
+            saved[0] = true;
+            prefs.edit()
+                .putBoolean("nj_32bit", draft[0])
+                .putBoolean("nj_wide_color", draft[1])
+                .putBoolean("show_fmt_badges", draft[2])
+                .apply();
             String p = inp.getText().toString().trim();
             if (!p.isEmpty()) { try { JSONObject o = new JSONObject(); o.put("path", p); o.put("enabled", true); items.add(o); } catch (Exception ignored) {} }
             JSONArray out = new JSONArray(); for (JSONObject o : items) out.put(o);

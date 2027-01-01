@@ -145,10 +145,10 @@ public class UiKit {
         return id > 0 ? c.getResources().getDimensionPixelSize(id) : 0;
     }
 
-    public static void applyColorMode(android.app.Activity act) {
+    public static void applyColorMode(android.app.Activity act) { applyColorMode(act, act.getSharedPreferences("ComicPrefs", Context.MODE_PRIVATE).getBoolean("nj_wide_color", true)); }
+    public static void applyColorMode(android.app.Activity act, boolean wide) {
         if (android.os.Build.VERSION.SDK_INT >= 26) {
             try {
-                boolean wide = act.getSharedPreferences("ComicPrefs", Context.MODE_PRIVATE).getBoolean("nj_wide_color", true);
                 act.getWindow().getClass().getMethod("setColorMode", int.class).invoke(act.getWindow(), wide ? 1 : 0);
             } catch (Exception ignored) {}
         }
