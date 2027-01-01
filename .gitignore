@@ -5,3 +5,6 @@ DUMPS/
 plans.md
 project_code.txt
 ai_context.md
+# Local AI memory dumps
+.dumps/
+dumps/
