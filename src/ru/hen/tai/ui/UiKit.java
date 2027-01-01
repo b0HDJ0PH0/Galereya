@@ -150,7 +150,7 @@ public class UiKit {
         private boolean filled = false;
         private boolean outlineBlack = false;
         private float animT = 0f;
-        private android.animation.ValueAnimator animator;
+        private long animStart = 0L, animDur = 380L;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
         private final Path animPath = new Path();
@@ -171,15 +171,10 @@ public class UiKit {
         }
 
         public void playAnim() {
-            if (animator != null) animator.cancel();
-            animator = android.animation.ValueAnimator.ofFloat(0f, 1f);
-            animator.setDuration(type == HEART ? 460 : 380);
-            animator.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
-            animator.addUpdateListener(a -> { animT = (float) a.getAnimatedValue(); invalidate(); });
-            animator.addListener(new android.animation.AnimatorListenerAdapter() {
-                @Override public void onAnimationEnd(android.animation.Animator a) { animT = 0f; invalidate(); }
-            });
-            animator.start();
+            animStart = android.os.SystemClock.uptimeMillis();
+            animDur = (type == HEART) ? 460L : 380L;
+            animT = 0.01f;
+            postInvalidateOnAnimation();
         }
 
         @Override
@@ -191,6 +186,14 @@ public class UiKit {
             c.translate((w - 24f * s) / 2f, (h - 24f * s) / 2f);
             path.reset();
             if (type == HEART) {
+                float sc = 1f;
+                if (animStart > 0L) {
+                    if (animT < 0.45f) sc = 1f + 0.34f * (animT / 0.45f);
+                    else if (animT < 0.78f) sc = 1.34f - 0.44f * ((animT - 0.45f) / 0.33f);
+                    else sc = 0.90f + 0.10f * ((animT - 0.78f) / 0.22f);
+                }
+                c.save();
+                c.scale(sc, sc, 12f * s, 12.5f * s);
                 path.moveTo(12f * s, 20.2f * s);
                 path.lineTo(4.2f * s, 12.5f * s);
                 path.cubicTo(1.5f * s, 9.7f * s, 3.6f * s, 4.8f * s, 7.6f * s, 4.8f * s);
@@ -202,25 +205,9 @@ public class UiKit {
                     p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3.4f * s); p.setColor(Color.BLACK);
                     c.drawPath(path, p);
                 }
-                if (animT > 0.01f && animT < 0.99f) {
-                    pm.setPath(path, false);
-                    float len = pm.getLength(), half = len * 0.5f;
-                    animPath.reset();
-                    if (animT < 0.5f) {
-                        float k = animT * 2f;
-                        pm.getSegment(half * k, half, animPath, true);
-                        pm.getSegment(half, len - half * k, animPath, true);
-                    } else {
-                        float k = (animT - 0.5f) * 2f;
-                        pm.getSegment(half * (1f - k), half, animPath, true);
-                        pm.getSegment(half, half + half * k, animPath, true);
-                    }
-                    p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.1f * s); p.setColor(color);
-                    c.drawPath(animPath, p);
-                } else {
-                    p.setStyle(filled ? Paint.Style.FILL : Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
-                    c.drawPath(path, p);
-                }
+                p.setStyle(filled ? Paint.Style.FILL : Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
+                c.drawPath(path, p);
+                c.restore();
             } else if (type == HOURGLASS) {
                 buildHourglass(s);
                 if (outlineBlack) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3.8f * s); p.setColor(Color.BLACK); c.drawPath(path, p); }
@@ -272,11 +259,20 @@ public class UiKit {
                 c.save();
                 c.rotate(360f * animT, 12 * s, 12 * s);
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
-                RectF r = new RectF(4.2f * s, 4.2f * s, 19.8f * s, 19.8f * s);
-                c.drawArc(r, -55, 285, false, p);
-                c.drawLine(19.8f * s, 4.5f * s, 19.8f * s, 9.8f * s, p);
-                c.drawLine(19.8f * s, 9.8f * s, 14.5f * s, 9.8f * s, p);
+                RectF r = new RectF(4.5f * s, 4.5f * s, 19.5f * s, 19.5f * s);
+                c.drawArc(r, 0f, 275f, false, p);
+                c.drawLine(12.6f * s, 4.5f * s, 9.6f * s, 2.2f * s, p);
+                c.drawLine(12.6f * s, 4.5f * s, 9.8f * s, 7.2f * s, p);
                 c.restore();
+            }
+            if (animStart > 0L) {
+                float el = (android.os.SystemClock.uptimeMillis() - animStart) / (float) animDur;
+                if (el >= 1f) { animStart = 0L; animT = 0f; }
+                else {
+                    float x = Math.max(0f, Math.min(1f, el));
+                    animT = x < 0.5f ? 2f * x * x : 1f - (float) Math.pow(-2f * x + 2f, 2) / 2f;
+                    postInvalidateOnAnimation();
+                }
             }
             c.restore();
         }
