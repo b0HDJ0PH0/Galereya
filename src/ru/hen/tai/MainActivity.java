@@ -102,12 +102,11 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
                 activeSubGroup = null; activeSubChildren = null; activeSubAdapter = null;
             }
         });
+        if (handleExternalViewIntent()) { setContentView(deck); return; }
         deck.push(buildMainScreen(), false);
         setContentView(deck);
-
         List<ComicItem> cached = repo.loadCache();
         applyLoadedData(cached);
-        handleExternalViewIntent();
     }
     private View buildMainScreen() {
         final FrameLayout root = new FrameLayout(this) {
@@ -373,13 +372,14 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
     }
     private void filterAndRender() {
         filtered.clear();
-        if (favOnly) {
+        if (favOnly || todoOnly) {
             pathScroll.setVisibility(View.GONE);
             mainGrid.setVisibility(View.VISIBLE);
-            favAddedMap.clear(); dbStore.syncFromDbs(favSet, todoSet, favAddedMap);
+            favAddedMap.clear();
+            dbStore.syncFromDbs(favSet, todoSet, favAddedMap);
             List<ComicItem> fGrp = new ArrayList<>(), fFld = new ArrayList<>(), fPic = new ArrayList<>();
             for (ComicItem c : allComics) {
-                if (!favSet.contains(c.path)) continue;
+                if (!(favOnly && favSet.contains(c.path)) && !(todoOnly && todoSet.contains(c.path))) continue;
                 if (!albumQuery.isEmpty() && !c.folder.toLowerCase().contains(albumQuery)) continue;
                 if (!selectedTags.isEmpty() && (c.isGroup || !c.tags.containsAll(selectedTags))) continue;
                 if (c.isGroup) fGrp.add(c); else fFld.add(c);
@@ -619,18 +619,29 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
 
     @Override protected void onStop() { super.onStop(); AlbumScreen.clearStickyBright(this); }
     @Override public void onBackPressed() {
-        if (isExternalView) { if (activeAlbum != null) activeAlbum.cleanup(); finish(); overridePendingTransition(0, 0); return; }
-        if (!deck.pop(true)) super.onBackPressed();
+        if (isExternalView) {
+            if (extViewer != null) extViewer.closeViewer();
+            else { finish(); overridePendingTransition(0, 0); }
+            return;
+        }
+        if (deck.pop(true)) return;
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - lastBackPressMs < 2000L) super.onBackPressed();
+        else { lastBackPressMs = now; Toast.makeText(this, "Нажмите ещё раз для выхода", Toast.LENGTH_SHORT).show(); }
     }
-    private void handleExternalViewIntent() {
+    private boolean handleExternalViewIntent() {
         if (Intent.ACTION_VIEW.equals(getIntent().getAction()) && getIntent().getData() != null) {
             File f = resolveUriFile(getIntent().getData());
-            if (f != null && f.exists() && f.isFile() && f.getParentFile() != null) {
-                isExternalView = true; File par = f.getParentFile();
-                activeAlbum = new AlbumScreen(this, repo, deck, par.getAbsolutePath(), par.getName(), f.getName(), favSet, this::onDataChanged);
-                activeAlbum.openStandaloneReader();
+            if (f != null && f.exists() && f.isFile()) {
+                isExternalView = true;
+                deck.setSwipeCheck(() -> false);
+                extViewer = new ExternalViewerScreen(this, f);
+                deck.push(extViewer.getView(), false);
+                extViewer.start();
+                return true;
             }
         }
+        return false;
     }
     private File resolveUriFile(android.net.Uri u) {
         try {

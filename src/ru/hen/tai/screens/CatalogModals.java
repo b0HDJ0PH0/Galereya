@@ -231,7 +231,7 @@ public class CatalogModals {
         dlg.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         LinearLayout box = makeBox(ctx);
         box.addView(makeTitle(ctx, "Массово добавить теги в XML", Color.WHITE));
-        TextView sub = new TextView(ctx); int[] st = repo.inspectXmlStats(dirPath); sub.setText(dirPath + "\nОригинальных XML (защищены): " + st[0] + " | custom.xml: " + st[1] + " | пустых: " + st[2]); sub.setTextColor(0xFFAAAAAA); sub.setTextSize(12f);
+        TextView sub = new TextView(ctx); sub.setText(dirPath); sub.setTextColor(0xFFAAAAAA); sub.setTextSize(12f);
         sub.setPadding(0, 0, 0, UiKit.dp(ctx, 8)); box.addView(sub);
 
         final EditText eG = makeInput(ctx, "Жанр (через запятую)");
@@ -248,7 +248,7 @@ public class CatalogModals {
             final String g = eG.getText().toString(), w = eW.getText().toString(), p = eP.getText().toString();
             dlg.dismiss();
             new Thread(() -> {
-                int[] st2 = repo.inspectXmlStats(dirPath); int cnt = repo.overwriteCustomXmlMulti(dirPath, g, w, p, st2[1] == 0);
+                int cnt = repo.overwriteCustomXmlMulti(dirPath, g, w, p);
                 new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(ctx, "Обновлено XML: " + cnt, Toast.LENGTH_SHORT).show());
             }).start();
         });
@@ -262,19 +262,12 @@ public class CatalogModals {
     }
 
     private static void showXmlDel(final Context ctx, final ComicRepo repo, final String dirPath, final Callbacks cb) {
-        new AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Удалить все XML?").setMessage("Будут удалены все custom XML в:\n" + dirPath)
-            .setNegativeButton("Отмена", null)
-            .setPositiveButton("Продолжить", (d, w) -> {
-                new AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setTitle("ВНИМАНИЕ! Это необратимо")
-                    .setMessage("Все пользовательские XML-файлы во всех вложенных подпапках будут безвозвратно удалены. Точно удалить?")
-                    .setNegativeButton("Отмена", null)
-                    .setPositiveButton("Удалить навсегда", (d2, w2) -> new Thread(() -> {
-                        int cnt = repo.deleteCustomXmlForDir(dirPath);
-                        new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(ctx, "Удалено XML: " + cnt, Toast.LENGTH_SHORT).show());
-                    }).start()).show();
-            }).show();
+        UiKit.showConfirmDialog(ctx, "Удалить все XML?", "Будут удалены все custom XML в:\n" + dirPath, "Продолжить", true, () -> {
+            UiKit.showConfirmDialog(ctx, "ВНИМАНИЕ! Это необратимо", "Все пользовательские XML-файлы во всех вложенных подпапках будут безвозвратно удалены. Точно удалить?", "Удалить навсегда", true, () -> new Thread(() -> {
+                int cnt = repo.deleteCustomXmlForDir(dirPath);
+                new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(ctx, "Удалено XML: " + cnt, Toast.LENGTH_SHORT).show());
+            }).start());
+        });
     }
     public static void showItemTags(final Context ctx, final ComicRepo repo, final ComicItem item, final List<TagItem> allTags, final Set<String> selectedTags, final Callbacks cb) {
         final Dialog dlg = new Dialog(ctx);
@@ -372,16 +365,26 @@ public class CatalogModals {
         LinearLayout menu = new LinearLayout(ctx); menu.setOrientation(LinearLayout.VERTICAL);
         menu.setBackground(UiKit.boxBg(0xFF1E1E1E, 0xFF444444, 1, UiKit.dp(ctx, 6)));
         menu.setPadding(0, UiKit.dp(ctx, 4), 0, UiKit.dp(ctx, 4));
-        final boolean isFav = favSet.contains(item.path), isTodo = todoSet.contains(item.path);
+        final DbStore dbStore_ctx = new DbStore(ctx);
+        final int sepI = item.sepBefore ? item.path.indexOf("::") : -1;
+        final String pFile = item.sepBefore ? (sepI != -1 ? item.path.substring(0, sepI) : item.parentPath) : null;
+        final String pEnt = (item.sepBefore && sepI != -1) ? item.path.substring(sepI + 2) : null;
+        final boolean isFav = item.sepBefore ? dbStore_ctx.isPicFav(pFile, pEnt) : favSet.contains(item.path);
+        final boolean isTodo = !item.sepBefore && todoSet.contains(item.path);
         List<Object[]> entries = new ArrayList<>();
-        if (!item.isGroup) entries.add(new Object[]{"Теги", false, (Runnable)() -> showItemTags(ctx, repo, item, allTags, selectedTags, cb)});
+        if (!item.isGroup && !item.sepBefore) entries.add(new Object[]{"Теги", false, (Runnable)() -> showItemTags(ctx, repo, item, allTags, selectedTags, cb)});
         entries.add(new Object[]{"Копировать адрес", false, (Runnable)() -> {
             ((android.content.ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("path", item.path));
             Toast.makeText(ctx, "Скопировано: " + item.path, Toast.LENGTH_SHORT).show();
         }});
         entries.add(new Object[]{isFav ? "Убрать из избранного" : "В избранное", false, (Runnable)() -> {
-            if (isFav) favSet.remove(item.path); else favSet.add(item.path);
-            repo.saveStringSetPref("favorites_json", favSet); new DbStore(ctx).setItemFlags(item.path, favSet.contains(item.path), todoSet.contains(item.path)); cb.onBadgesChanged();
+            if (item.sepBefore) { dbStore_ctx.setPicFav(pFile, pEnt, !isFav, item.mtime); cb.onDataChanged(); }
+            else {
+                if (isFav) favSet.remove(item.path); else favSet.add(item.path);
+                repo.saveStringSetPref("favorites_json", favSet);
+                dbStore_ctx.setItemFlags(item.path, favSet.contains(item.path), todoSet.contains(item.path));
+                cb.onBadgesChanged();
+            }
         }});
         entries.add(new Object[]{isTodo ? "Убрать из проверки" : "Проверить источник", false, (Runnable)() -> {
             if (isTodo) todoSet.remove(item.path); else todoSet.add(item.path);
