@@ -161,6 +161,24 @@ public class CatalogModals {
         rWide.addView(swWide, new LinearLayout.LayoutParams(UiKit.dp(ctx, 54), UiKit.dp(ctx, 28)));
         swBox.addView(rWide, rwLp);
 
+        View divSw = new View(ctx); divSw.setBackgroundColor(0xFF2B2B2B);
+        LinearLayout.LayoutParams dSwLp = new LinearLayout.LayoutParams(-1, UiKit.dp(ctx, 1));
+        dSwLp.topMargin = UiKit.dp(ctx, 8); dSwLp.bottomMargin = UiKit.dp(ctx, 8);
+        swBox.addView(divSw, dSwLp);
+
+        LinearLayout rBdg = new LinearLayout(ctx); rBdg.setGravity(Gravity.CENTER_VERTICAL);
+        TextView tBdg = new TextView(ctx); tBdg.setText("Плашки форматов (CBZ, AVIF...)"); tBdg.setTextColor(0xFFDDDDDD); tBdg.setTextSize(12f);
+        rBdg.addView(tBdg, new LinearLayout.LayoutParams(0, -2, 1f));
+        MorphIconSwitch swBdg = new MorphIconSwitch(ctx);
+        swBdg.setChecked(prefs.getBoolean("show_fmt_badges", true));
+        swBdg.setOnCheckedChangeListener((v, ch) -> {
+            prefs.edit().putBoolean("show_fmt_badges", ch).apply();
+            TileView.showBadges = ch;
+            cb.onDataChanged();
+        });
+        rBdg.addView(swBdg, new LinearLayout.LayoutParams(UiKit.dp(ctx, 54), UiKit.dp(ctx, 28)));
+        swBox.addView(rBdg);
+
         LinearLayout.LayoutParams swBoxLp = new LinearLayout.LayoutParams(-1, -2); swBoxLp.bottomMargin = UiKit.dp(ctx, 12);
         box.addView(swBox, swBoxLp);
 
