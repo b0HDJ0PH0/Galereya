@@ -316,7 +316,7 @@ public class AlbumScreen {
                 if (rtlMode || pages.size() <= 1) return;
                 if (s != SCROLL_STATE_IDLE) {
                     ui.removeCallbacks(hideHandle_wt);
-                    if (wtHandle_wt.getVisibility() != View.VISIBLE) wtHandle_wt.setVisibility(View.VISIBLE);
+                    if (wtHandle_wt.getVisibility() != View.VISIBLE) { wtHandle_wt.setVisibility(View.VISIBLE); wtHandle_wt.bringToFront(); }
                     wtHandle_wt.animate().cancel();
                     wtHandle_wt.setAlpha(0.95f);
                 } else {
@@ -437,9 +437,23 @@ public class AlbumScreen {
         else { rtlPageBox.setVisibility(View.GONE); if (rtlNextBox != null) rtlNextBox.setVisibility(View.GONE); if (rtlFavBadge != null) rtlFavBadge.setVisibility(View.GONE); readerList.setVisibility(View.VISIBLE);
             final int tp = curPage, to = UiKit.getTopInset(act) + UiKit.dp(act, 46);
             readerList.setSelectionFromTop(tp, to);
-            Runnable jumpWt = () -> { if (readerList != null && !rtlMode && tp < pages.size()) { readerList.setSelectionFromTop(tp, to); curPage = tp; if (readerCounter != null) readerCounter.setText((curPage + 1) + " / " + pages.size()); } };
-            readerList.post(jumpWt);
-            readerList.postDelayed(jumpWt, 90); if (readerCounter != null && !pages.isEmpty()) readerCounter.setText((curPage + 1) + " / " + pages.size()); }
+            final Runnable jumpWt = () -> {
+                if (readerList != null && !rtlMode && tp >= 0 && tp < pages.size()) {
+                    readerList.setSelectionFromTop(tp, to);
+                    curPage = tp;
+                    if (readerCounter != null) readerCounter.setText((curPage + 1) + " / " + pages.size());
+                }
+            };
+            readerList.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
+                @Override public void onGlobalLayout() {
+                    if (readerList != null && readerList.getHeight() > 0) {
+                        readerList.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                        jumpWt.run();
+                        readerList.postDelayed(jumpWt, 140);
+                    }
+                }
+            });
+            readerList.post(jumpWt); if (readerCounter != null && !pages.isEmpty()) readerCounter.setText((curPage + 1) + " / " + pages.size()); }
     }
     private void preloadPage(int idx) {
         if (idx < 0 || idx >= pages.size() || pool.isShutdown()) return;

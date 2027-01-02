@@ -3,6 +3,7 @@ set -e
 cd ~/ComicAppNJ
 rm -rf build/obj build/apk build/unsigned.apk build/res.zip
 mkdir -p build/obj build/apk build/gen
+python3 lint_ui.py
 aapt2 compile --dir res -o build/res.zip
 aapt2 link -o build/unsigned.apk --manifest AndroidManifest.xml -I /system/framework/framework-res.apk build/res.zip --java build/gen
 javac --release 8 -classpath lib/android.jar -d build/obj $(find src/ru/hen/tai -name "*.java")

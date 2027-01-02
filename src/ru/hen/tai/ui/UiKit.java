@@ -375,4 +375,155 @@ public class UiKit {
             path.cubicTo(15 * s, 12 * s, 18 * s, 9.5f * s, 18 * s, 6 * s); path.lineTo(18 * s, 4 * s); path.lineTo(6 * s, 4 * s);
         }
     }
+
+    public static android.widget.TextView titleText(Context ctx, String text) {
+        android.widget.TextView tv = new android.widget.TextView(ctx);
+        tv.setText(text); tv.setTextColor(Color.WHITE); tv.setTextSize(15f);
+        tv.setTypeface(null, Typeface.BOLD);
+        return tv;
+    }
+
+    public static android.widget.TextView bodyText(Context ctx, String text) {
+        android.widget.TextView tv = new android.widget.TextView(ctx);
+        tv.setText(text); tv.setTextColor(0xFFCCCCCC); tv.setTextSize(13f);
+        return tv;
+    }
+
+    public static android.widget.TextView captionText(Context ctx, String text) {
+        android.widget.TextView tv = new android.widget.TextView(ctx);
+        tv.setText(text); tv.setTextColor(0xFF8E8E93); tv.setTextSize(11.5f);
+        return tv;
+    }
+
+    public static android.widget.EditText input(Context ctx, String hint) {
+        final android.widget.EditText e = new android.widget.EditText(ctx);
+        e.setHint(hint); e.setHintTextColor(0xFF777777); e.setTextColor(Color.WHITE);
+        e.setTextSize(13f); e.setSingleLine(true);
+        e.setBackground(boxBg(0xFF141414, ThemeManager.get().stroke, 1, dp(ctx, 7)));
+        int p = dp(ctx, 10); e.setPadding(p, p, p, p);
+        e.setOnFocusChangeListener((v, f) -> e.setBackground(boxBg(0xFF141414, f ? ThemeManager.get().accent : ThemeManager.get().stroke, 1, dp(ctx, 7))));
+        return e;
+    }
+
+    public static android.widget.TextView fab(Context ctx, String iconText) {
+        android.widget.TextView f = new android.widget.TextView(ctx);
+        f.setText(iconText); f.setTextColor(Color.BLACK); f.setTextSize(20f);
+        f.setTypeface(null, Typeface.BOLD); f.setGravity(android.view.Gravity.CENTER);
+        f.setBackground(boxBg(ThemeManager.get().accent, 0x44000000, dp(ctx, 1), dp(ctx, 28)));
+        if (android.os.Build.VERSION.SDK_INT >= 21) f.setElevation(dp(ctx, 6));
+        return f;
+    }
+
+    public static android.widget.TextView chip(Context ctx, String label, boolean active) {
+        ThemeManager.Scheme sc = ThemeManager.get();
+        android.widget.TextView tv = new android.widget.TextView(ctx);
+        tv.setText(label); tv.setTextSize(12f);
+        tv.setBackground(boxBg(active ? sc.accent : 0xFF252525, active ? sc.accent : sc.stroke, 1, dp(ctx, 14)));
+        tv.setTextColor(active ? Color.BLACK : 0xFFEEEEEE);
+        if (active) tv.setTypeface(null, Typeface.BOLD);
+        tv.setPadding(dp(ctx, 10), dp(ctx, 5), dp(ctx, 10), dp(ctx, 5));
+        return tv;
+    }
+
+    public static android.widget.TextView badge(Context ctx, String text, int color) {
+        android.widget.TextView tv = new android.widget.TextView(ctx);
+        tv.setText(text); tv.setTextColor(color); tv.setTextSize(10.5f);
+        tv.setTypeface(null, Typeface.BOLD);
+        tv.setBackground(boxBg(0xCC000000, color, 1, dp(ctx, 4)));
+        tv.setPadding(dp(ctx, 5), dp(ctx, 2), dp(ctx, 5), dp(ctx, 2));
+        return tv;
+    }
+
+    public static android.widget.LinearLayout card(Context ctx) {
+        ThemeManager.Scheme sc = ThemeManager.get();
+        android.widget.LinearLayout l = new android.widget.LinearLayout(ctx);
+        l.setOrientation(android.widget.LinearLayout.VERTICAL);
+        l.setBackground(boxBg(0xFF1A1A1E, sc.stroke, 1, dp(ctx, 10)));
+        int p = dp(ctx, 12); l.setPadding(p, p, p, p);
+        return l;
+    }
+
+    public static View divider(Context ctx) {
+        View v = new View(ctx);
+        v.setBackgroundColor(0xFF2C2C30);
+        return v;
+    }
+
+    public static android.widget.LinearLayout emptyState(Context ctx, String title, String subtitle) {
+        android.widget.LinearLayout box = new android.widget.LinearLayout(ctx);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setGravity(android.view.Gravity.CENTER);
+        int p = dp(ctx, 24); box.setPadding(p, p, p, p);
+        android.widget.TextView t1 = titleText(ctx, title);
+        t1.setGravity(android.view.Gravity.CENTER);
+        box.addView(t1);
+        if (subtitle != null && !subtitle.isEmpty()) {
+            android.widget.TextView t2 = captionText(ctx, subtitle);
+            t2.setGravity(android.view.Gravity.CENTER);
+            t2.setPadding(0, dp(ctx, 6), 0, 0);
+            box.addView(t2);
+        }
+        return box;
+    }
+
+    public static android.widget.ProgressBar spinner(Context ctx) {
+        android.widget.ProgressBar pb = new android.widget.ProgressBar(ctx);
+        if (android.os.Build.VERSION.SDK_INT >= 21)
+            pb.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(ThemeManager.get().accent));
+        return pb;
+    }
+
+    public static void showSnackbar(android.view.ViewGroup parent, String text, String actionText, final Runnable onAction) {
+        final android.widget.LinearLayout bar = new android.widget.LinearLayout(parent.getContext());
+        bar.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        bar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        bar.setBackground(boxBg(0xF0222226, ThemeManager.get().stroke, 1, dp(parent.getContext(), 8)));
+        int p = dp(parent.getContext(), 12); bar.setPadding(p, dp(parent.getContext(), 9), p, dp(parent.getContext(), 9));
+        bar.addView(bodyText(parent.getContext(), text), new android.widget.LinearLayout.LayoutParams(0, -2, 1f));
+        if (actionText != null && onAction != null) {
+            android.widget.TextView actBtn = new android.widget.TextView(parent.getContext());
+            actBtn.setText(actionText); actBtn.setTextColor(ThemeManager.get().accent);
+            actBtn.setTextSize(13f); actBtn.setTypeface(null, Typeface.BOLD);
+            actBtn.setPadding(dp(parent.getContext(), 10), 0, 0, 0);
+            actBtn.setOnClickListener(v -> { parent.removeView(bar); onAction.run(); });
+            bar.addView(actBtn);
+        }
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM);
+        int m = dp(parent.getContext(), 12); lp.setMargins(m, 0, m, m + getBottomInset(parent.getContext()));
+        parent.addView(bar, lp);
+        bar.postDelayed(() -> { if (bar.getParent() == parent) parent.removeView(bar); }, 3200);
+    }
+
+    public interface OnInputSubmit { void onSubmit(String text); }
+
+    public static void showInputDialog(Context ctx, String titleStr, String initialValue, String hint, String okText, final OnInputSubmit onOk) {
+        final android.app.Dialog dlg = new android.app.Dialog(ctx);
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        if (dlg.getWindow() != null) dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        android.widget.LinearLayout box = new android.widget.LinearLayout(ctx);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setBackground(boxBg(0xFF1E1E1E, ThemeManager.get().stroke, 1, dp(ctx, 10)));
+        int p = dp(ctx, 16); box.setPadding(p, p, p, p);
+        android.widget.TextView tvTitle = titleText(ctx, titleStr);
+        tvTitle.setPadding(0, 0, 0, dp(ctx, 10));
+        box.addView(tvTitle);
+        final android.widget.EditText inp = input(ctx, hint);
+        if (initialValue != null) { inp.setText(initialValue); inp.setSelection(initialValue.length()); }
+        android.widget.LinearLayout.LayoutParams ilp = new android.widget.LinearLayout.LayoutParams(-1, -2);
+        ilp.bottomMargin = dp(ctx, 14);
+        box.addView(inp, ilp);
+        android.widget.LinearLayout btns = new android.widget.LinearLayout(ctx);
+        android.widget.TextView bCancel = button(ctx, "Отмена", 2);
+        bCancel.setOnClickListener(v -> dlg.dismiss());
+        android.widget.TextView bOk = button(ctx, okText, 0);
+        bOk.setOnClickListener(v -> { dlg.dismiss(); if (onOk != null) onOk.onSubmit(inp.getText().toString().trim()); });
+        btns.addView(bCancel, new android.widget.LinearLayout.LayoutParams(0, -2, 1f));
+        android.widget.LinearLayout.LayoutParams olp = new android.widget.LinearLayout.LayoutParams(0, -2, 1f);
+        olp.leftMargin = dp(ctx, 8);
+        btns.addView(bOk, olp);
+        box.addView(btns);
+        dlg.setContentView(box);
+        if (dlg.getWindow() != null) dlg.getWindow().setLayout((int)(ctx.getResources().getDisplayMetrics().widthPixels * 0.88f), -2);
+        dlg.show();
+    }
 }

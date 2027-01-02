@@ -409,16 +409,14 @@ public class CatalogModals {
         UiKit.showMenuAtTouch(pw, menu, anchor.getRootView(), SwipeDeckView.lastTouchX, SwipeDeckView.lastTouchY);
     }
     private static void showRename(final Context ctx, final ComicRepo repo, final ComicItem item, final Set<String> favSet, final Set<String> todoSet, final Callbacks cb) {
-        final EditText inp = makeInput(ctx, ""); inp.setText(item.folder);
-        new AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Переименовать").setView(inp).setNegativeButton("Отмена", null)
-            .setPositiveButton("Сохранить", (d, w) -> {
-                String np = repo.renameItem(item.path, inp.getText().toString().trim());
-                if (!np.isEmpty()) {
-                    if (favSet.remove(item.path)) { favSet.add(np); repo.saveStringSetPref("favorites_json", favSet); }
-                    if (todoSet.remove(item.path)) { todoSet.add(np); repo.saveStringSetPref("todo_json", todoSet); }
-                    cb.onDataChanged();
-                }
-            }).show();
+        UiKit.showInputDialog(ctx, "Переименовать", item.folder, "Новое имя...", "Сохранить", newName -> {
+            String np = repo.renameItem(item.path, newName);
+            if (!np.isEmpty()) {
+                if (favSet.remove(item.path)) { favSet.add(np); repo.saveStringSetPref("favorites_json", favSet); }
+                if (todoSet.remove(item.path)) { todoSet.add(np); repo.saveStringSetPref("todo_json", todoSet); }
+                cb.onDataChanged();
+            }
+        });
     }
     private static void showDelete(final Context ctx, final ComicRepo repo, final ComicItem item, final Set<String> favSet, final Set<String> todoSet, final Callbacks cb) {
         boolean isPic = item.sepBefore || ComicRepo.isImg(item.path.toLowerCase());
