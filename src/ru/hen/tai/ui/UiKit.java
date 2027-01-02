@@ -803,4 +803,39 @@ public class UiKit {
             }
         });
     }
+
+    public static class PawPrintView extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        private int color = 0xFFDDDDDD;
+        public PawPrintView(Context c) {
+            super(c);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+        }
+        public void setColor(int col) { color = col; invalidate(); }
+        @Override protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float s = Math.min(w, h) / 24f;
+            c.save();
+            c.translate((w - 24f * s) * 0.5f, (h - 24f * s) * 0.5f);
+            p.setColor(color);
+            p.setStrokeWidth(2.1f * s);
+            c.drawCircle(11f * s, 4f * s, 2f * s, p);
+            c.drawCircle(18f * s, 8f * s, 2f * s, p);
+            c.drawCircle(20f * s, 16f * s, 2f * s, p);
+            path.reset();
+            path.moveTo(9f * s, 10f * s);
+            path.arcTo(new RectF(4f * s, 10f * s, 14f * s, 20f * s), -90f, 90f);
+            path.lineTo(14f * s, 18.5f * s);
+            path.arcTo(new RectF(7f * s, 15f * s, 14f * s, 22f * s), 0f, 163f);
+            path.quadTo(6.5f * s, 17.5f * s, 4.46f * s, 16.84f * s);
+            path.arcTo(new RectF(2f * s, 10f * s, 9f * s, 17f * s), 107f, 163f);
+            path.close();
+            c.drawPath(path, p);
+            c.restore();
+        }
+    }
 }

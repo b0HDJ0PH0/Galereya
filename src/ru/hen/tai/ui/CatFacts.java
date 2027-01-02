@@ -85,7 +85,7 @@ public class CatFacts {
         box.setPadding(p, p, p, p);
 
         List<Integer> unlocked = getUnlocked(ctx);
-        TextView title = UiKit.titleText(ctx, "Котопедия • Открыто " + unlocked.size() + " из " + ALL.length);
+        TextView title = UiKit.titleText(ctx, "Котопедия");
         title.setTextColor(ThemeManager.get().accent);
         title.setPadding(0, 0, 0, UiKit.dp(ctx, 4));
         box.addView(title);
@@ -98,7 +98,7 @@ public class CatFacts {
         LinearLayout list = new LinearLayout(ctx);
         list.setOrientation(LinearLayout.VERTICAL);
         if (unlocked.isEmpty()) {
-            list.addView(UiKit.bodyText(ctx, "Пока открытых фактов нет — поймай мордочку кота, когда он выглянет из-за края экрана!"));
+            list.addView(UiKit.bodyText(ctx, "Пока открытых фактов нет"));
         } else {
             for (int i = 0; i < unlocked.size(); i++) {
                 LinearLayout card = UiKit.card(ctx);

@@ -25,7 +25,7 @@ public class CatPeekManager {
         running = true;
         lastTickMs = SystemClock.uptimeMillis();
         ui.removeCallbacks(ticker);
-        ui.postDelayed(ticker, 5000L);
+        ui.postDelayed(ticker, 1500L);
     }
 
     public void onPause() {
@@ -50,13 +50,13 @@ public class CatPeekManager {
             flushElapsed();
             SharedPreferences sp = act.getSharedPreferences("ComicPrefs", Context.MODE_PRIVATE);
             boolean test30s = sp.getBoolean("debug_cat_30s", false);
-            long interval = test30s ? 30_000L : 3_600_000L; // 30 сек в тесте или 1 час в обычном режиме
+            long interval = test30s ? 10_000L : 3_600_000L; // 30 сек в тесте или 1 час в обычном режиме
             long acc = sp.getLong("cat_usage_ms", 0L);
             if (acc >= interval && activeHead == null) {
                 sp.edit().putLong("cat_usage_ms", 0L).apply();
                 triggerPeekNow();
             }
-            ui.postDelayed(this, 5000L);
+            ui.postDelayed(this, 1500L);
         }
     };
 

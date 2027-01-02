@@ -106,6 +106,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         if (handleExternalViewIntent()) { setContentView(deck); return; }
         deck.push(buildMainScreen(), false);
         catPeek = new CatPeekManager(this, deck);
+        catPeek.onResume();
         setContentView(deck);
         List<ComicItem> cached = repo.loadCache();
         applyLoadedData(cached);

@@ -90,12 +90,10 @@ public class CatScanOverlay extends FrameLayout {
                         grabbed = true;
                         grabX = prevGrabX = ev.getX();
                         grabY = ev.getY();
-                        earLocalX = (ev.getX() < hitX) ? -135f : 285f;
-                        earLocalY = -955f;
+                        earLocalX = (ev.getX() <= hitX) ? -150f : 295f;
+                        earLocalY = -985f;
                         angle = 0f;
                         angVel = 0f;
-                        String fact = CatFacts.unlockRandomFact(getContext());
-                        UiKit.toast(getContext(), "Поймал за уши! " + fact);
                     }
                     invalidate();
                     return true;
@@ -112,11 +110,11 @@ public class CatScanOverlay extends FrameLayout {
             float s = (w * 0.24f) / 671.2f;
 
             if (grabbed) {
-                float vx = grabX - prevGrabX;
+                float vx = Math.max(-35f, Math.min(35f, grabX - prevGrabX));
                 prevGrabX = grabX;
-                angVel -= (vx / Math.max(1f, w)) * 18f;
-                angVel += (float) (-Math.sin(angle) * 0.085 - angVel * 0.11);
-                angle = Math.max(-1.25f, Math.min(1.25f, angle + angVel));
+                angVel -= (vx / Math.max(1f, w)) * 3.8f;
+                angVel += (float) (-Math.sin(angle) * 0.055 - angVel * 0.19);
+                angle = Math.max(-0.65f, Math.min(0.65f, angle + angVel));
 
                 c.save();
                 c.translate(grabX, grabY);

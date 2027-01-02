@@ -34,7 +34,40 @@ public class CatalogModals {
         final FrameLayout dlgRoot = new FrameLayout(ctx);
         LinearLayout box = makeBox(ctx);
         dlgRoot.addView(box, new FrameLayout.LayoutParams(-1, -2));
-        box.addView(makeTitle(ctx, "Настройки", Color.WHITE));
+        LinearLayout titleRow = new LinearLayout(ctx);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView titleTv = makeTitle(ctx, "Настройки", Color.WHITE);
+        titleTv.setPadding(0, 0, 0, 0);
+        titleRow.addView(titleTv, new LinearLayout.LayoutParams(0, -2, 1f));
+        final android.content.SharedPreferences spTop = ctx.getSharedPreferences("ComicPrefs", Context.MODE_PRIVATE);
+        boolean showPaw = CatFacts.getTapCount(ctx) > 0 || spTop.getBoolean("debug_force_paw", false);
+        if (showPaw) {
+            final UiKit.PawPrintView pawIv = new UiKit.PawPrintView(ctx);
+            pawIv.setColor(ThemeManager.get().accent);
+            final Runnable openCatpedia = () -> {
+                UiKit.softVibrate(ctx);
+                pawIv.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+                CatFacts.showFactsDialog(ctx);
+            };
+            pawIv.setOnTouchListener((pv, ev) -> {
+                int ac = ev.getActionMasked();
+                if (ac == MotionEvent.ACTION_DOWN) {
+                    pv.animate().scaleX(1.25f).scaleY(1.25f).setDuration(5000L).start();
+                    pv.postDelayed(openCatpedia, 5000L);
+                    return true;
+                } else if (ac == MotionEvent.ACTION_UP || ac == MotionEvent.ACTION_CANCEL) {
+                    pv.removeCallbacks(openCatpedia);
+                    pv.animate().cancel();
+                    pv.animate().scaleX(1f).scaleY(1f).setDuration(150).start();
+                    return true;
+                }
+                return false;
+            });
+            titleRow.addView(pawIv, new LinearLayout.LayoutParams(UiKit.dp(ctx, 28), UiKit.dp(ctx, 28)));
+        }
+        LinearLayout.LayoutParams trLp = new LinearLayout.LayoutParams(-1, -2);
+        trLp.bottomMargin = UiKit.dp(ctx, 10);
+        box.addView(titleRow, trLp);
 
         final LinearLayout listBox = new LinearLayout(ctx);
         listBox.setOrientation(LinearLayout.VERTICAL);
@@ -200,27 +233,13 @@ public class CatalogModals {
             }
         });
 
-        int catTaps = CatFacts.getTapCount(ctx);
-        boolean debugUnlocked = prefs.getBoolean("debug_unlocked", false);
-        if (catTaps > 0 || debugUnlocked) {
-            LinearLayout extraRow = new LinearLayout(ctx);
-            LinearLayout.LayoutParams exLp = new LinearLayout.LayoutParams(-1, -2);
-            exLp.bottomMargin = UiKit.dp(ctx, 10);
-            if (catTaps > 0) {
-                TextView catBtn = UiKit.button(ctx, "🐱 Тапнул кота (" + catTaps + ")", 1);
-                catBtn.setTextColor(ThemeManager.get().accent);
-                catBtn.setOnClickListener(v -> CatFacts.showFactsDialog(ctx));
-                extraRow.addView(catBtn, new LinearLayout.LayoutParams(0, -2, 1f));
-            }
-            if (debugUnlocked) {
-                TextView dbgBtn = UiKit.button(ctx, "Дебаг", 2);
-                dbgBtn.setTextColor(0xFFFFB74D);
-                dbgBtn.setOnClickListener(v -> { dlg.dismiss(); showDebugModal(ctx); });
-                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(0, -2, 0.8f);
-                if (catTaps > 0) dlp.leftMargin = UiKit.dp(ctx, 8);
-                extraRow.addView(dbgBtn, dlp);
-            }
-            box.addView(extraRow, exLp);
+        if (prefs.getBoolean("debug_unlocked", false)) {
+            TextView dbgBtn = UiKit.button(ctx, "Дебаг", 2);
+            dbgBtn.setTextColor(0xFFFFB74D);
+            dbgBtn.setOnClickListener(v -> { dlg.dismiss(); showDebugModal(ctx); });
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2);
+            dlp.bottomMargin = UiKit.dp(ctx, 10);
+            box.addView(dbgBtn, dlp);
         }
         LinearLayout btns = new LinearLayout(ctx);
         TextView bCancel = actionBtn(ctx, "Отмена", 0xFF333333, 0xFFCCCCCC);
@@ -584,18 +603,34 @@ public class CatalogModals {
         rowCat.setBackground(UiKit.boxBg(0xFF141414, 0xFF333333, 1, UiKit.dp(ctx, 6)));
         int p10 = UiKit.dp(ctx, 10);
         rowCat.setPadding(p10, p10, p10, p10);
-        TextView tCat = UiKit.bodyText(ctx, "Тест: Тапни кота (раз в 30 сек)");
+        TextView tCat = UiKit.bodyText(ctx, "Тест: Тапни кота (раз в 10 сек)");
         rowCat.addView(tCat, new LinearLayout.LayoutParams(0, -2, 1f));
         MorphIconSwitch swCat = new MorphIconSwitch(ctx);
         swCat.setChecked(sp.getBoolean("debug_cat_30s", false));
         swCat.setOnCheckedChangeListener((v, ch) -> {
-            sp.edit().putBoolean("debug_cat_30s", ch).putLong("cat_usage_ms", ch ? 28000L : 0L).apply();
-            UiKit.toast(ctx, ch ? "Тест включён: кот выглянет через ~2 сек и далее каждые 30 сек" : "Обычный режим (раз в 1 час)");
+            sp.edit().putBoolean("debug_cat_30s", ch).putLong("cat_usage_ms", ch ? 8500L : 0L).apply();
+            UiKit.toast(ctx, ch ? "Тест включён: кот выглянет через ~2 сек и далее каждые 10 сек" : "Обычный режим (раз в 1 час)");
         });
         rowCat.addView(swCat, new LinearLayout.LayoutParams(UiKit.dp(ctx, 54), UiKit.dp(ctx, 28)));
         LinearLayout.LayoutParams rcLp = new LinearLayout.LayoutParams(-1, -2);
         rcLp.bottomMargin = UiKit.dp(ctx, 10);
         box.addView(rowCat, rcLp);
+
+        LinearLayout rowPaw = new LinearLayout(ctx);
+        rowPaw.setGravity(Gravity.CENTER_VERTICAL);
+        rowPaw.setBackground(UiKit.boxBg(0xFF141414, 0xFF333333, 1, UiKit.dp(ctx, 6)));
+        rowPaw.setPadding(p10, p10, p10, p10);
+        rowPaw.addView(UiKit.bodyText(ctx, "Тест иконки Котопедии в Настройках"), new LinearLayout.LayoutParams(0, -2, 1f));
+        MorphIconSwitch swPaw = new MorphIconSwitch(ctx);
+        swPaw.setChecked(sp.getBoolean("debug_force_paw", false));
+        swPaw.setOnCheckedChangeListener((v, ch) -> {
+            sp.edit().putBoolean("debug_force_paw", ch).apply();
+            UiKit.toast(ctx, ch ? "Иконка лапки включена в Настройках" : "Иконка лапки по факту тапов");
+        });
+        rowPaw.addView(swPaw, new LinearLayout.LayoutParams(UiKit.dp(ctx, 54), UiKit.dp(ctx, 28)));
+        LinearLayout.LayoutParams rpLp = new LinearLayout.LayoutParams(-1, -2);
+        rpLp.bottomMargin = UiKit.dp(ctx, 10);
+        box.addView(rowPaw, rpLp);
 
         TextView bHide = UiKit.button(ctx, "Скрыть меню Дебаг", 3);
         bHide.setOnClickListener(v -> {
