@@ -32,11 +32,19 @@ public class UiKit {
         if ("py".equals(e)||"js".equals(e)||"ts".equals(e)||"html".equals(e)||"css".equals(e)||"cpp".equals(e)||"sh".equals(e)||"bat".equals(e)) return 0xFF7FBBB3;
         return 0xFFABB2BF;
     }
+    public static int brightenColor(int col) {
+        float[] hsv = new float[3];
+        Color.colorToHSV(col, hsv);
+        hsv[1] = Math.min(1f, hsv[1] * 1.25f);
+        hsv[2] = Math.min(1f, Math.max(0.92f, hsv[2] * 1.35f));
+        return Color.HSVToColor(255, hsv);
+    }
     public static void styleFormatBadge(android.widget.TextView tv, String ext) {
-        int col = getExtColor(ext);
+        int col = brightenColor(getExtColor(ext));
         tv.setText(ext);
         tv.setTextColor(col);
-        tv.setBackground(boxBg(0xCC000000, 0, 0, dp(tv.getContext(), 3)));
+        tv.setTypeface(null, Typeface.BOLD);
+        tv.setBackground(boxBg(0xE6000000, 0, 0, dp(tv.getContext(), 3)));
     }
     public static android.widget.TextView button(Context ctx, String text, int style) {
         // style: 0=Filled(Accent), 1=Outlined, 2=Tonal, 3=Danger
@@ -525,5 +533,59 @@ public class UiKit {
         dlg.setContentView(box);
         if (dlg.getWindow() != null) dlg.getWindow().setLayout((int)(ctx.getResources().getDisplayMetrics().widthPixels * 0.88f), -2);
         dlg.show();
+    }
+
+    public static void attachPressAnim(final View v) {
+        if (v == null || Boolean.TRUE.equals(v.getTag(0x7f090001))) return;
+        v.setTag(0x7f090001, Boolean.TRUE);
+        v.setOnTouchListener((view, ev) -> {
+            int a = ev.getActionMasked();
+            if (a == android.view.MotionEvent.ACTION_DOWN) {
+                view.animate().cancel();
+                view.animate().scaleX(0.93f).scaleY(0.93f).alpha(0.85f).setDuration(75).start();
+            } else if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) {
+                view.animate().cancel();
+                view.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(120).start();
+            }
+            return false;
+        });
+    }
+
+    public static void applyGlobalPressAnim(View root) {
+        if (root == null) return;
+        String cls = root.getClass().getName();
+        if (cls.contains("TileView") || cls.contains("ZoomLayout") || cls.contains("SwipeDeckView") || cls.contains("MorphIconSwitch") || cls.contains("SquareCheckView")) return;
+        if (root instanceof android.widget.AdapterView || root instanceof android.widget.ScrollView || root instanceof android.widget.EditText) {
+            if (root instanceof android.view.ViewGroup) {
+                android.view.ViewGroup vg = (android.view.ViewGroup) root;
+                for (int i = 0; i < vg.getChildCount(); i++) applyGlobalPressAnim(vg.getChildAt(i));
+            }
+            return;
+        }
+        if (root.isClickable() || root.hasOnClickListeners()) attachPressAnim(root);
+        if (root instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) root;
+            for (int i = 0; i < vg.getChildCount(); i++) applyGlobalPressAnim(vg.getChildAt(i));
+        }
+    }
+
+    private static final java.util.Set<String> activeTasks = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+    public static void runWithSpinner(Context ctx, final String taskKey, final Runnable bgTask, final Runnable uiDone) {
+        if (taskKey != null && !activeTasks.add(taskKey)) return;
+        final android.app.Activity act = (ctx instanceof android.app.Activity) ? (android.app.Activity) ctx : null;
+        final android.view.ViewGroup decor = (act != null && act.getWindow() != null) ? (android.view.ViewGroup) act.getWindow().getDecorView() : null;
+        final android.widget.ProgressBar pb = spinner(ctx);
+        final android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(dp(ctx, 38), dp(ctx, 38), android.view.Gravity.CENTER);
+        if (decor != null) decor.post(() -> { if (pb.getParent() == null) decor.addView(pb, lp); });
+        new Thread(() -> {
+            try { if (bgTask != null) bgTask.run(); } finally {
+                if (taskKey != null) activeTasks.remove(taskKey);
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                    if (decor != null && pb.getParent() == decor) decor.removeView(pb);
+                    if (uiDone != null) uiDone.run();
+                });
+            }
+        }).start();
     }
 }

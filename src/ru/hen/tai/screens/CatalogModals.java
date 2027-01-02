@@ -75,7 +75,7 @@ public class CatalogModals {
                 row.addView(tv, new LinearLayout.LayoutParams(0, -2, 1f));
 
                 TextView bXml = miniBtn(ctx, "+XML", ThemeManager.get().secondary, ThemeManager.get().secondary);
-                bXml.setOnClickListener(v -> showXmlGen(ctx, repo, it.optString("path", ""), allTags, cb));
+                bXml.setOnClickListener(v -> XmlEditorScreen.openMassForDir(ctx, repo, it.optString("path", ""), allTags, cb));
                 row.addView(bXml);
 
                 TextView bDelXml = miniBtn(ctx, "-XML", 0xFFFFB74D, 0xFFFFB74D);
@@ -221,6 +221,7 @@ public class CatalogModals {
         btns.addView(bSave, slp);
         box.addView(btns);
 
+        UiKit.applyGlobalPressAnim(box);
         dlg.setContentView(box);
         dlg.getWindow().setLayout((int)(ctx.getResources().getDisplayMetrics().widthPixels * 0.92f), -2);
         dlg.show();
@@ -350,7 +351,8 @@ public class CatalogModals {
                     }));
                     box.addView(bAll, owLp);
                 }
-                dlg.setContentView(box);
+                UiKit.applyGlobalPressAnim(box);
+        dlg.setContentView(box);
                 dlg.getWindow().setLayout((int)(ctx.getResources().getDisplayMetrics().widthPixels * 0.92f), -2);
                 dlg.show();
             });
@@ -359,11 +361,15 @@ public class CatalogModals {
 
 
     private static void showXmlDel(final Context ctx, final ComicRepo repo, final String dirPath, final Callbacks cb) {
-        UiKit.showConfirmDialog(ctx, "Удалить все XML?", "Будут удалены все custom XML в:\n" + dirPath, "Продолжить", true, () -> {
-            UiKit.showConfirmDialog(ctx, "ВНИМАНИЕ! Это необратимо", "Все пользовательские XML-файлы во всех вложенных подпапках будут безвозвратно удалены. Точно удалить?", "Удалить навсегда", true, () -> new Thread(() -> {
-                int cnt = repo.deleteCustomXmlForDir(dirPath);
-                new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(ctx, "Удалено XML: " + cnt, Toast.LENGTH_SHORT).show());
-            }).start());
+        final int[][] st = new int[1][3];
+        UiKit.runWithSpinner(ctx, "xml_del_scan_" + dirPath, () -> st[0] = repo.inspectXmlStats(dirPath), () -> {
+            if (st[0][1] == 0) { UiKit.toast(ctx, "custom.xml не найдено (оригинальных: " + st[0][0] + ")"); return; }
+            UiKit.showConfirmDialog(ctx, "Удалить custom.xml (" + st[0][1] + " шт.)?", "Будет удалено custom.xml: " + st[0][1] + "\nОригинальных ComicInfo.xml (защищены): " + st[0][0], "Продолжить", true, () -> {
+                UiKit.showConfirmDialog(ctx, "ВНИМАНИЕ! Это необратимо", "Подтвердите удаление " + st[0][1] + " файлов custom.xml.", "Удалить навсегда", true, () -> {
+                    final int[] cnt = {0};
+                    UiKit.runWithSpinner(ctx, "xml_del_run_" + dirPath, () -> cnt[0] = repo.deleteCustomXmlForDir(dirPath), () -> UiKit.toast(ctx, "Удалено XML: " + cnt[0]));
+                });
+            });
         });
     }
     public static void showItemTags(final Context ctx, final ComicRepo repo, final ComicItem item, final List<TagItem> allTags, final Set<String> selectedTags, final Callbacks cb) {
@@ -452,6 +458,7 @@ public class CatalogModals {
             }
         };
         render[0].run();
+        UiKit.applyGlobalPressAnim(box);
         dlg.setContentView(box);
         dlg.getWindow().setLayout((int)(ctx.getResources().getDisplayMetrics().widthPixels * 0.9f), -2);
         dlg.show();
@@ -469,7 +476,7 @@ public class CatalogModals {
         final boolean isFav = item.sepBefore ? dbStore_ctx.isPicFav(pFile, pEnt) : favSet.contains(item.path);
         final boolean isTodo = !item.sepBefore && todoSet.contains(item.path);
         List<Object[]> entries = new ArrayList<>();
-        if (!item.isGroup && !item.sepBefore) entries.add(new Object[]{"Теги", false, (Runnable)() -> showItemTags(ctx, repo, item, allTags, selectedTags, cb)});
+        if (!item.isGroup && !item.sepBefore) entries.add(new Object[]{"Теги", false, (Runnable)() -> XmlEditorScreen.openForItem(ctx, repo, item, allTags, selectedTags, cb)});
         entries.add(new Object[]{"Копировать адрес", false, (Runnable)() -> {
             ((android.content.ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("path", item.path));
             Toast.makeText(ctx, "Скопировано: " + item.path, Toast.LENGTH_SHORT).show();
@@ -500,6 +507,7 @@ public class CatalogModals {
             tv.setOnClickListener(v -> { pw.dismiss(); ((Runnable) e[2]).run(); });
             menu.addView(tv);
         }
+        UiKit.applyGlobalPressAnim(menu);
         pw.setContentView(menu); pw.setWidth(-2); pw.setHeight(-2); pw.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         if (Build.VERSION.SDK_INT >= 21) pw.setElevation(UiKit.dp(ctx, 12));
         pw.setOutsideTouchable(true); pw.setFocusable(true);

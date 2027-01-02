@@ -98,7 +98,7 @@ public class AlbumScreen {
     public void open(boolean animate) {
         buildGridScreen();
         if (false) initAvifDecoder();
-        deck.push(gridRoot, animate);
+        UiKit.applyGlobalPressAnim(gridRoot); deck.push(gridRoot, animate);
         if (!pool.isShutdown()) pool.execute(() -> {
             final List<PageItem> loaded = new ArrayList<>();
             if (albumPath != null) {
@@ -253,7 +253,9 @@ public class AlbumScreen {
         readerRoot = new FrameLayout(act); readerRoot.setBackgroundColor(Color.TRANSPARENT); readerBgLayer = new View(act); readerBgLayer.setBackground(ThemeManager.createPatternBg(act)); readerRoot.addView(readerBgLayer, new FrameLayout.LayoutParams(-1, -1)); zoomBox = new ZoomLayout(act);
         FrameLayout stage = new FrameLayout(act);
         readerList = new ListView(act); readerList.setDivider(null); readerList.setDividerHeight(0);
-        readerList.setVerticalScrollBarEnabled(false); readerList.setPadding(0, hh, 0, UiKit.getBottomInset(act)); readerList.setClipToPadding(false); readerList.setPadding(0, hh, 0, UiKit.getBottomInset(act)); readerList.setClipToPadding(false);
+        readerList.setVerticalScrollBarEnabled(false);
+        readerList.setScrollBarSize(0);
+        readerList.setFastScrollEnabled(false); readerList.setPadding(0, hh, 0, UiKit.getBottomInset(act)); readerList.setClipToPadding(false); readerList.setPadding(0, hh, 0, UiKit.getBottomInset(act)); readerList.setClipToPadding(false);
         readerList.setBackgroundColor(Color.TRANSPARENT); readerList.setCacheColorHint(Color.TRANSPARENT);
         readerList.setSelector(new ColorDrawable(Color.TRANSPARENT));
         // [РЕЖИМЫ ОКНА 4] *_wt = Вебтун (вертикальная лента), *_hg = Постраничный просмотр (Horizontal Gallery)
@@ -414,7 +416,7 @@ public class AlbumScreen {
         readerHeader.addView(heartIc, new LinearLayout.LayoutParams(bsz, bsz));
         readerCounter = new TextView(act); readerCounter.setText((curPage + 1) + " / " + pages.size()); readerCounter.setTextColor(0xFFBBBBBB); readerCounter.setTextSize(12f); readerCounter.setPadding(UiKit.dp(act, 6), 0, UiKit.dp(act, 4), 0);
         readerHeader.addView(readerCounter); readerRoot.addView(readerHeader, new FrameLayout.LayoutParams(-1, hh));
-        attachScrollHide(readerList, readerHeader, wtDetector_wt); attachRtlGestures(rtlPageBox); attachRtlGestures(rtlNextBox); readerOpened = true; deck.push(readerRoot, animate); applyReaderMode(curPage);
+        attachScrollHide(readerList, readerHeader, wtDetector_wt); attachRtlGestures(rtlPageBox); attachRtlGestures(rtlNextBox); readerOpened = true; UiKit.applyGlobalPressAnim(readerRoot); deck.push(readerRoot, animate); applyReaderMode(curPage);
     }
     public static void clearStickyBright(Activity act) {
         stickyBright = false;

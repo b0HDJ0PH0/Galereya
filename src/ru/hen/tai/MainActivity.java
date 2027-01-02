@@ -530,7 +530,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         cnt.setTextColor(0xFFBBBBBB); cnt.setTextSize(12f); cnt.setPadding(UiKit.dp(this, 8), 0, UiKit.dp(this, 4), 0);
         hdr.addView(cnt);
         subRoot.addView(hdr, new FrameLayout.LayoutParams(-1, hh));
-        attachSubScrollHide(subGrid, hdr); deck.push(subRoot, true);
+        attachSubScrollHide(subGrid, hdr); UiKit.applyGlobalPressAnim(subRoot); deck.push(subRoot, true);
     }
 
     private void attachGridClicks(final GridView gv, final List<ComicItem> list) {
@@ -808,7 +808,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         if (act) tv.setTypeface(null, Typeface.BOLD); tv.setPadding(UiKit.dp(this, 14), UiKit.dp(this, 9), UiKit.dp(this, 18), UiKit.dp(this, 9)); return tv;
     }
     private void showPopup(PopupWindow pw, View box, View anchor) {
-        pw.setContentView(box); pw.setWidth(-2); pw.setHeight(-2); pw.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        UiKit.applyGlobalPressAnim(box); pw.setContentView(box); pw.setWidth(-2); pw.setHeight(-2); pw.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         if (Build.VERSION.SDK_INT >= 21) pw.setElevation(UiKit.dp(this, 10)); pw.setOutsideTouchable(true); pw.setFocusable(true); pw.showAsDropDown(anchor, 0, UiKit.dp(this, 4));
     }
     private class CatalogAdapter extends BaseAdapter {

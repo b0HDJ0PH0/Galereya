@@ -473,13 +473,19 @@ public class ComicRepo {
         for (File s : subs) inspectXmlRec(s, root, st);
     }
     public int overwriteCustomXmlTags(String dirPath, List<String> tags, boolean overwriteCustom) {
+        return overwriteCustomXmlTags(dirPath, tags, overwriteCustom, "comickinfo_custom.xml");
+    }
+    public int overwriteCustomXmlTags(String dirPath, List<String> tags, boolean overwriteCustom, String fileName) {
+        String cleanFn = (fileName == null || fileName.trim().isEmpty()) ? "comickinfo_custom.xml" : fileName.trim();
+        if (!cleanFn.toLowerCase().endsWith(".xml")) cleanFn += ".xml";
+        final String targetXmlName = cleanFn;
         File root = new File(dirPath.trim());
         if (!root.exists() || !root.isDirectory()) return 0;
         List<String> list = new ArrayList<>(tags);
         if (list.isEmpty()) list.add("g:unknown");
-        return overwriteXmlRecSafe(root, root, list, overwriteCustom);
+        return overwriteXmlRecSafe(root, root, list, overwriteCustom, targetXmlName);
     }
-    private int overwriteXmlRecSafe(File dir, File root, List<String> tags, boolean overwriteCustom) {
+    private int overwriteXmlRecSafe(File dir, File root, List<String> tags, boolean overwriteCustom, String targetXmlName) {
         int cnt = 0; File[] fs = dir.listFiles(); if (fs == null) return 0;
         boolean ho = false, hc = false; int ic = 0; List<File> subs = new ArrayList<>();
         for (File f : fs) {
@@ -492,9 +498,9 @@ public class ComicRepo {
             }
         }
         if (!ho && !dir.equals(root) && ic >= 2 && (!hc || overwriteCustom)) {
-            try { writeTagsXmlFile(new File(dir, "comickinfo_custom.xml"), dir.getName(), tags); cnt++; } catch (Exception ignored) {}
+            try { writeTagsXmlFile(new File(dir, targetXmlName), dir.getName(), tags); cnt++; } catch (Exception ignored) {}
         }
-        for (File s : subs) cnt += overwriteXmlRecSafe(s, root, tags, overwriteCustom);
+        for (File s : subs) cnt += overwriteXmlRecSafe(s, root, tags, overwriteCustom, targetXmlName);
         return cnt;
     }
     public int overwriteCustomXmlMulti(String dirPath, String gRaw, String wRaw, String pRaw) {
