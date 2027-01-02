@@ -40,6 +40,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
     private List<ComicItem> activeSubChildren;
     private CatScanOverlay catOverlay;
     private CatPeekManager catPeek;
+    private ExplorerScreen explorerScreen;
     private AlbumScreen activeAlbum;
     private long lastBackPressMs = 0L;
 
@@ -111,12 +112,17 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
                 activeSubGroup = null; activeSubChildren = null; activeSubAdapter = null;
             }
         });
-        deck.push(buildMainScreen(), false);
+        boolean useLegacy = getSharedPreferences("ComicPrefs", MODE_PRIVATE).getBoolean("use_legacy_catalog", false);
+        if (!useLegacy) {
+            explorerScreen = new ExplorerScreen(this, repo, deck, this);
+            deck.push(explorerScreen.getView(), false);
+        } else {
+            deck.push(buildMainScreen(), false);
+        }
         catPeek = new CatPeekManager(this, deck);
         catPeek.onResume();
         setContentView(deck);
-        List<ComicItem> cached = repo.loadCache();
-        applyLoadedData(cached);
+        if (explorerScreen == null) { List<ComicItem> cached = repo.loadCache(); applyLoadedData(cached); }
     }
     private View buildMainScreen() {
         final FrameLayout root = new FrameLayout(this) {
@@ -641,7 +647,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
     }
     @Override public void onConfigurationChanged(android.content.res.Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        deck.postDelayed(() -> {
+        deck.postDelayed(() -> { if (explorerScreen != null) { explorerScreen.onConfigChanged(); if (activeAlbum != null) activeAlbum.onConfigChanged(); return; }
             int cols = activeCols();
             if (colsBtn != null) colsBtn.setText(cols + " ▾");
             if (mainGrid != null) mainGrid.setNumColumns(cols);
@@ -655,6 +661,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
     @Override public void onBackPressed() {
         if (isExternalView) { finish(); overridePendingTransition(0, 0); return; }
         if (deck.pop(true)) return;
+        if (explorerScreen != null && explorerScreen.handleBack()) return;
         long now = android.os.SystemClock.uptimeMillis();
         if (now - lastBackPressMs < 2000L) super.onBackPressed();
         else { lastBackPressMs = now; Toast.makeText(this, "Нажмите ещё раз для выхода", Toast.LENGTH_SHORT).show(); }

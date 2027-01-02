@@ -11,3 +11,6 @@ d8 --lib lib/android.jar --output build/apk $(find build/obj -name "*.class")
 mkdir -p build/apk/lib/arm64-v8a && cp jniLibs/arm64-v8a/*.so build/apk/lib/arm64-v8a/ && cd build/apk && zip -u ../unsigned.apk classes.dex && zip -0 -u ../unsigned.apk lib/arm64-v8a/*.so && cd ~/ComicAppNJ
 apksigner sign --ks build/debug.keystore --ks-pass pass:android --out /storage/emulated/0/Download/Galereya_v0.4.apk build/unsigned.apk
 echo "Сборка готова: /storage/emulated/0/Download/Galereya_v0.4.apk"
+
+APK=$(ls -t /storage/emulated/0/Download/Galereya_*.apk 2>/dev/null | head -n1)
+[ -n "$APK" ] && su -c "cp -f \"$APK\" /data/local/tmp/galereya_upd.apk && pm install -r /data/local/tmp/galereya_upd.apk && rm -f /data/local/tmp/galereya_upd.apk"

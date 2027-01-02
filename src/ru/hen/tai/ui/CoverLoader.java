@@ -50,7 +50,7 @@ public class CoverLoader {
         Object oldTag = iv.getTag();
         iv.setTag(key);
         if (key == null || key.isEmpty()) {
-            if (!key.equals(oldTag)) iv.setImageDrawable(null);
+            if (oldTag != null) iv.setImageDrawable(null);
             if (onFail != null) onFail.run();
             return;
         }
@@ -60,7 +60,7 @@ public class CoverLoader {
             iv.setImageBitmap(hit);
             return;
         }
-        if (!key.equals(oldTag)) iv.setImageDrawable(null);
+        if (oldTag != null) iv.setImageDrawable(null);
         final File diskFile = getDiskThumb(iv.getContext(), key);
 
         pool.execute(() -> {

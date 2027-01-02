@@ -233,6 +233,38 @@ public class CatalogModals {
             }
         });
 
+        LinearLayout rowMode = new LinearLayout(ctx);
+        rowMode.setGravity(Gravity.CENTER_VERTICAL);
+        rowMode.setBackground(UiKit.boxBg(0xFF141414, 0xFF333333, 1, UiKit.dp(ctx, 6)));
+        int pm = UiKit.dp(ctx, 10);
+        rowMode.setPadding(pm, pm, pm, pm);
+        final TextView tvMode = UiKit.bodyText(ctx, prefs.getBoolean("use_legacy_catalog", false) ? "Вид: Каталог (Старый)" : "Вид: Проводник (Новый)");
+        rowMode.addView(tvMode, new LinearLayout.LayoutParams(0, -2, 1f));
+        MorphIconSwitch swMode = new MorphIconSwitch(ctx);
+        swMode.setChecked(!prefs.getBoolean("use_legacy_catalog", false));
+        swMode.setOnCheckedChangeListener((v, ch) -> {
+            prefs.edit().putBoolean("use_legacy_catalog", !ch).commit();
+            tvMode.setText(ch ? "Вид: Проводник (Новый)" : "Вид: Каталог (Старый)");
+            if (cb != null) { dlg.dismiss(); cb.onThemeChanged(); }
+        });
+        rowMode.addView(swMode, new LinearLayout.LayoutParams(UiKit.dp(ctx, 54), UiKit.dp(ctx, 28)));
+        LinearLayout.LayoutParams rmLp = new LinearLayout.LayoutParams(-1, -2); rmLp.bottomMargin = UiKit.dp(ctx, 10);
+        box.addView(rowMode, rmLp);
+
+        LinearLayout rowFld = new LinearLayout(ctx);
+        rowFld.setGravity(Gravity.CENTER_VERTICAL);
+        rowFld.setBackground(UiKit.boxBg(0xFF141414, 0xFF333333, 1, UiKit.dp(ctx, 6)));
+        rowFld.setPadding(pm, pm, pm, pm);
+        rowFld.addView(UiKit.bodyText(ctx, "Выделять папки (рамка 2:3)"), new LinearLayout.LayoutParams(0, -2, 1f));
+        MorphIconSwitch swFld = new MorphIconSwitch(ctx);
+        swFld.setChecked(prefs.getBoolean("explorer_highlight_folders", false));
+        swFld.setOnCheckedChangeListener((v, ch) -> {
+            prefs.edit().putBoolean("explorer_highlight_folders", ch).commit();
+            if (cb != null) cb.onThemeChanged();
+        });
+        rowFld.addView(swFld, new LinearLayout.LayoutParams(UiKit.dp(ctx, 54), UiKit.dp(ctx, 28)));
+        box.addView(rowFld, rmLp);
+
         LinearLayout rowCache = new LinearLayout(ctx);
         rowCache.setGravity(Gravity.CENTER_VERTICAL);
         rowCache.setBackground(UiKit.boxBg(0xFF141414, 0xFF333333, 1, UiKit.dp(ctx, 6)));
