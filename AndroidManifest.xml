@@ -20,6 +20,17 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            
+        </activity>
+    <activity android:name="ru.hen.tai.CrashActivity" android:process=":crash" android:exported="false" />
+        <activity
+            android:name=".ExternalViewActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -28,5 +39,5 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
-    <activity android:name="ru.hen.tai.CrashActivity" android:process=":crash" android:exported="false" /></application>
+    </application>
 </manifest>

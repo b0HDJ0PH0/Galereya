@@ -78,7 +78,12 @@ public class ExternalViewerScreen {
     public View getView() { return root; }
     public void start() { showPage(curIdx); }
     public void onConfigChanged() { showPage(curIdx); }
-    public void closeViewer() { pool.shutdownNow(); cache.evictAll(); act.finish(); act.overridePendingTransition(0, 0); }
+    public void cleanup() { pool.shutdownNow(); cache.evictAll(); }
+    public void closeViewer() {
+        cleanup();
+        if (act instanceof ru.hen.tai.ExternalViewActivity) ((ru.hen.tai.ExternalViewActivity) act).closeTask();
+        else { act.finish(); act.overridePendingTransition(0, 0); }
+    }
     private int screenW() { return root.getWidth() > 0 ? root.getWidth() : act.getResources().getDisplayMetrics().widthPixels; }
     private void showPage(int idx) {
         if (files.isEmpty()) return;

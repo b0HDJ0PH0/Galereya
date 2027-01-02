@@ -582,6 +582,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
                 int a = ev.getActionMasked();
                 if (a == MotionEvent.ACTION_DOWN) lastY = ev.getY();
                 else if (a == MotionEvent.ACTION_MOVE) {
+                if (Math.abs(ev.getY() - lastY) > UiKit.dp(MainActivity.this, 8)) clearSearchFocus();
                     float dy = ev.getY() - lastY;
                     if (dy < -UiKit.dp(MainActivity.this, 12) && !hidden[0]) { hidden[0] = true; hdr.animate().translationY(-hdr.getHeight()).setDuration(180).start(); }
                     else if (dy > UiKit.dp(MainActivity.this, 12) && hidden[0]) { hidden[0] = false; hdr.animate().translationY(0f).setDuration(180).start(); }
@@ -704,6 +705,18 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         int p = UiKit.dp(this, 6), sz = UiKit.dp(this, 16); f.setPadding(p, p, p, p); f.addView(ic, new FrameLayout.LayoutParams(sz, sz, Gravity.CENTER)); return f;
     }
     private LinearLayout.LayoutParams marginLeft(int m) { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2); lp.leftMargin = m; return lp; }
+        private void clearSearchFocus() {
+        android.view.View cur = getCurrentFocus();
+        if (cur != null) cur.clearFocus();
+        android.view.View decor = getWindow() != null ? getWindow().getDecorView() : null;
+        if (decor != null) {
+            decor.setFocusableInTouchMode(true);
+            decor.requestFocus();
+            android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) imm.hideSoftInputFromWindow(decor.getWindowToken(), 0);
+        }
+    }
+
     private void updateFilterBtns() {
         favFilterBtn.setBackground(UiKit.boxBg(favOnly ? 0x26FF4D6D : 0xFF1E1E1E, favOnly ? 0xFFFF4D6D : 0xFF444444, 1, UiKit.dp(this, 6)));
         favIcon.setState(favOnly ? 0xFFFF4D6D : 0xFFDDDDDD, false, false);
