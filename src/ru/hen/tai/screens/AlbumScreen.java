@@ -50,7 +50,7 @@ public class AlbumScreen {
     private TextView readerCounter, gridCounter, colsBtn;
     private UiKit.TablerIconView sunIc, cropIc, heartIc;
 
-    private UiKit.TablerIconView modeIc, rotIc, trashIc, rtlFavBadge, rtlNextBadge; private FlashHeartView flashHeart; private boolean rtlMode = false; public static boolean stickyBright = false; private static android.database.ContentObserver brightObs; private int numCols = 3;
+    private UiKit.TablerIconView modeIc, rotIc, trashIc, infoIc, rtlFavBadge, rtlNextBadge; private FlashHeartView flashHeart; private boolean rtlMode = false; public static boolean stickyBright = false; private static android.database.ContentObserver brightObs; private int numCols = 3;
     private boolean maxBright = false, cropBorders = false, isAlbumFav = false, readerOpened = false;
     private final WebView[] avifWebs = new WebView[3];
     private final boolean[] avifReady = new boolean[3], avifBusy = new boolean[3];
@@ -321,7 +321,7 @@ public class AlbumScreen {
         modeIc = new UiKit.TablerIconView(act, UiKit.TablerIconView.READ_MODE); modeIc.setPadding(padIc, padIc, padIc, padIc);
         modeIc.setState(rtlMode ? ThemeManager.get().accent : 0xFFDDDDDD, false, false);
         modeIc.setOnLongClickListener(v -> { UiKit.softVibrate(act); UiKit.toast(act, "Режим чтения: Вебтун / Постранично"); return true; });
-        modeIc.setOnClickListener(v -> { modeIc.playAnim(); rtlMode = !rtlMode; act.getSharedPreferences("ComicPrefs", Context.MODE_PRIVATE).edit().putBoolean("rtl_page_mode", rtlMode).apply(); modeIc.setState(rtlMode ? ThemeManager.get().accent : 0xFFDDDDDD, false, false); rotIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE); if (trashIc != null) trashIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE); applyReaderMode(curPage); });
+        modeIc.setOnClickListener(v -> { modeIc.playAnim(); rtlMode = !rtlMode; act.getSharedPreferences("ComicPrefs", Context.MODE_PRIVATE).edit().putBoolean("rtl_page_mode", rtlMode).apply(); modeIc.setState(rtlMode ? ThemeManager.get().accent : 0xFFDDDDDD, false, false); rotIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE); if (trashIc != null) trashIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE); if (infoIc != null) infoIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE); applyReaderMode(curPage); });
         readerHeader.addView(modeIc, new LinearLayout.LayoutParams(bsz, bsz));
         rotIc = new UiKit.TablerIconView(act, UiKit.TablerIconView.ROTATE); rotIc.setPadding(padIc, padIc, padIc, padIc);
         rotIc.setState(0xFFDDDDDD, false, false); rotIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE); if (trashIc != null) trashIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE);
@@ -329,6 +329,19 @@ public class AlbumScreen {
         rotIc.setOnClickListener(v -> { rotIc.playAnim(); rotateCurrentPage90(); });
         readerHeader.addView(rotIc, new LinearLayout.LayoutParams(bsz, bsz)); trashIc = new UiKit.TablerIconView(act, UiKit.TablerIconView.TRASH); trashIc.setPadding(padIc, padIc, padIc, padIc); trashIc.setState(0xFFFF6B6B, false, false); trashIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE); trashIc.setOnLongClickListener(v -> { UiKit.softVibrate(act); UiKit.toast(act, "Удалить текущую страницу"); return true; });
         trashIc.setOnClickListener(v -> { trashIc.playAnim(); confirmDeletePage(curPage); }); readerHeader.addView(trashIc, new LinearLayout.LayoutParams(bsz, bsz));
+        infoIc = new UiKit.TablerIconView(act, UiKit.TablerIconView.INFO);
+        infoIc.setPadding(padIc, padIc, padIc, padIc);
+        infoIc.setState(0xFFDDDDDD, false, false);
+        infoIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE);
+        infoIc.setOnLongClickListener(v -> { UiKit.softVibrate(act); UiKit.toast(act, "EXIF и метаданные страницы"); return true; });
+        infoIc.setOnClickListener(v -> {
+            infoIc.playAnim();
+            if (!pages.isEmpty() && curPage >= 0 && curPage < pages.size()) {
+                PageItem pi = pages.get(curPage);
+                ExifEditorScreen.show(act, pi.file, pi.entryName, pi.sortKey);
+            }
+        });
+        readerHeader.addView(infoIc, new LinearLayout.LayoutParams(bsz, bsz));
         heartIc = new UiKit.TablerIconView(act, UiKit.TablerIconView.HEART); heartIc.setPadding(padIc, padIc, padIc, padIc);
         heartIc.setState(isAlbumFav ? 0xFFFF1744 : 0xFFDDDDDD, isAlbumFav, false);
         heartIc.setOnLongClickListener(v -> { UiKit.softVibrate(act); UiKit.toast(act, "Альбом в избранное"); return true; });

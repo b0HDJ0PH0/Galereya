@@ -235,7 +235,7 @@ public class UiKit {
     }
 
     public static class TablerIconView extends View {
-        public static final int HEART = 1, HOURGLASS = 2, REFRESH = 3, SETTINGS = 4, BACK = 5, SUN = 6, CROP = 7, READ_MODE = 8, ROTATE = 9, TRASH = 10;
+        public static final int HEART = 1, HOURGLASS = 2, REFRESH = 3, SETTINGS = 4, BACK = 5, SUN = 6, CROP = 7, READ_MODE = 8, ROTATE = 9, TRASH = 10, INFO = 11;
         private final int type;
         private int color = 0xFFDDDDDD;
         private boolean filled = false;
@@ -359,7 +359,12 @@ public class UiKit {
                 c.drawLine(12.6f * s, 4.5f * s, 9.6f * s, 2.2f * s, p);
                 c.drawLine(12.6f * s, 4.5f * s, 9.8f * s, 7.2f * s, p);
                 c.restore();
-            } else if (type == TRASH) {
+            } else if(type == INFO){
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
+            c.drawCircle(12 * s, 12 * s, 8.5f * s, p);
+            c.drawLine(12 * s, 11 * s, 12 * s, 16 * s, p);
+            c.drawCircle(12 * s, 8 * s, 0.7f * s, p);
+        }else if(type == TRASH){
                 float lidAng = (animStart > 0L) ? (-36f * (float) Math.sin(animT * Math.PI)) : 0f;
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
                 c.save(); c.rotate(lidAng, 4.5f * s, 7f * s);
@@ -849,5 +854,83 @@ public class UiKit {
             c.drawPath(path, p);
             c.restore();
         }
+    }
+
+    public static void attachFastScrollHandle(final android.widget.ScrollView scrollView,
+                                              final android.widget.FrameLayout container,
+                                              final int topMargin, final int bottomMargin) {
+        scrollView.setVerticalScrollBarEnabled(false);
+        final Context ctx = container.getContext();
+        final int sz = dp(ctx, 58);
+        final Bitmap bmpNormal = bakeLucideHandBitmap(ctx, sz, false);
+        final Bitmap bmpGrab = bakeLucideHandBitmap(ctx, sz, true);
+        final android.widget.ImageView handle = new android.widget.ImageView(ctx);
+        handle.setImageBitmap(bmpNormal);
+        handle.setAlpha(0f);
+        handle.setVisibility(View.GONE);
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(sz, sz, android.view.Gravity.TOP | android.view.Gravity.END);
+        lp.rightMargin = 0;
+        container.addView(handle, lp);
+
+        final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+        final boolean[] dragging = {false}, visible = {false};
+        final Runnable hideRun = () -> {
+            if (!dragging[0] && visible[0]) {
+                visible[0] = false;
+                handle.animate().cancel();
+                handle.animate().alpha(0f).setDuration(300).withLayer().withEndAction(() -> {
+                    if (!visible[0] && !dragging[0]) handle.setVisibility(View.GONE);
+                }).start();
+            }
+        };
+        final Runnable showRun = () -> {
+            ui.removeCallbacks(hideRun);
+            if (!visible[0]) {
+                visible[0] = true;
+                handle.setVisibility(View.VISIBLE);
+                handle.bringToFront();
+                handle.animate().cancel();
+                handle.animate().alpha(1f).setDuration(150).withLayer().start();
+            }
+        };
+
+        handle.setOnTouchListener((v, ev) -> {
+            if (scrollView.getVisibility() != View.VISIBLE || scrollView.getChildCount() == 0) return false;
+            int maxScroll = Math.max(0, scrollView.getChildAt(0).getHeight() - scrollView.getHeight());
+            if (maxScroll <= 10) return false;
+            int ac = ev.getActionMasked();
+            float topLim = topMargin, botLim = Math.max(topLim + 1f, container.getHeight() - bottomMargin - sz);
+            if (ac == android.view.MotionEvent.ACTION_DOWN) {
+                dragging[0] = true; handle.setImageBitmap(bmpGrab); showRun.run();
+                handle.animate().scaleX(1.12f).scaleY(1.12f).setDuration(80).start();
+                return true;
+            } else if (ac == android.view.MotionEvent.ACTION_MOVE) {
+                int[] loc = new int[2]; container.getLocationOnScreen(loc);
+                float ny = Math.max(topLim, Math.min(botLim, ev.getRawY() - loc[1] - sz * 0.5f));
+                handle.setTranslationY(ny);
+                float ratio = (ny - topLim) / Math.max(1f, botLim - topLim);
+                scrollView.scrollTo(0, Math.round(ratio * maxScroll));
+                return true;
+            } else if (ac == android.view.MotionEvent.ACTION_UP || ac == android.view.MotionEvent.ACTION_CANCEL) {
+                dragging[0] = false; handle.setImageBitmap(bmpNormal);
+                handle.animate().scaleX(1f).scaleY(1f).setDuration(110).start();
+                ui.removeCallbacks(hideRun); ui.postDelayed(hideRun, 1100);
+                return true;
+            }
+            return false;
+        });
+
+        scrollView.getViewTreeObserver().addOnScrollChangedListener(() -> {
+            if (scrollView.getVisibility() != View.VISIBLE || scrollView.getChildCount() == 0 || container.getHeight() <= 0) return;
+            int maxScroll = Math.max(0, scrollView.getChildAt(0).getHeight() - scrollView.getHeight());
+            if (maxScroll <= 10) return;
+            showRun.run();
+            ui.removeCallbacks(hideRun); ui.postDelayed(hideRun, 1100);
+            if (!dragging[0]) {
+                float topLim = topMargin, botLim = Math.max(topLim + 1f, container.getHeight() - bottomMargin - sz);
+                float ratio = Math.min(1f, Math.max(0f, (float) scrollView.getScrollY() / maxScroll));
+                handle.setTranslationY(topLim + ratio * (botLim - topLim));
+            }
+        });
     }
 }

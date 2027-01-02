@@ -169,7 +169,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         favIcon = new UiKit.TablerIconView(this, UiKit.TablerIconView.HEART);
         favFilterBtn = iconButton(favIcon);
         favFilterBtn.setOnClickListener(v -> { favOnly = !favOnly; updateFilterBtns();
-        UiKit.attachFastScrollHandle(mainGrid, root, UiKit.dp(this, 245) + UiKit.getTopInset(this), UiKit.getBottomInset(this) + UiKit.dp(this, 6), (target, tot) -> mainGrid.setSelection(target)); filterAndRender(); });
+        filterAndRender(); });
         row1.addView(favFilterBtn, marginLeft(p5));
 
         todoIcon = new UiKit.TablerIconView(this, UiKit.TablerIconView.HOURGLASS);
@@ -281,6 +281,11 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         pathScroll.getViewTreeObserver().addOnScrollChangedListener(() -> { if (pathScroll.getVisibility() == View.VISIBLE) topPanel.setTranslationY(-pathScroll.getScrollY()); });
 
         updateFilterBtns();
+        int topH1 = UiKit.dp(this, 195) + UiKit.getTopInset(this);
+        int botH1 = UiKit.getBottomInset(this) + UiKit.dp(this, 6);
+        UiKit.attachFastScrollHandle(mainGrid, root, topH1, botH1, (target, tot) -> mainGrid.setSelection(target));
+        UiKit.attachFastScrollHandle(pathScroll, root, topH1, botH1);
+        UiKit.applyGlobalPressAnim(root);
         return root;
     }
 
