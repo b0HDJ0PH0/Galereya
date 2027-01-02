@@ -620,6 +620,70 @@ public class UiKit {
 
     public interface OnFastScroll { void onJump(int targetIndex, int totalCount); }
 
+    private static void svgArcTo(Path p, float x0, float y0, float rx, float ry, float phi, boolean largeArc, boolean sweep, float x, float y) {
+        if (rx == 0 || ry == 0) { p.lineTo(x, y); return; }
+        rx = Math.abs(rx); ry = Math.abs(ry);
+        double rad = Math.toRadians(phi), cosP = Math.cos(rad), sinP = Math.sin(rad);
+        double dx2 = (x0 - x) / 2.0, dy2 = (y0 - y) / 2.0;
+        double x1 = cosP * dx2 + sinP * dy2, y1 = -sinP * dx2 + cosP * dy2;
+        double x1_2 = x1 * x1, y1_2 = y1 * y1, rx_2 = rx * rx, ry_2 = ry * ry;
+        double check = x1_2 / rx_2 + y1_2 / ry_2;
+        if (check > 1.0) { double s = Math.sqrt(check); rx *= s; ry *= s; rx_2 = rx * rx; ry_2 = ry * ry; }
+        double sign = (largeArc == sweep) ? -1.0 : 1.0;
+        double sq = Math.max(0.0, (rx_2 * ry_2 - rx_2 * y1_2 - ry_2 * x1_2) / (rx_2 * y1_2 + ry_2 * x1_2));
+        double coef = sign * Math.sqrt(sq);
+        double cx1 = coef * ((rx * y1) / ry), cy1 = coef * (-(ry * x1) / rx);
+        double cx = cosP * cx1 - sinP * cy1 + (x0 + x) / 2.0, cy = sinP * cx1 + cosP * cy1 + (y0 + y) / 2.0;
+        double ux = (x1 - cx1) / rx, uy = (y1 - cy1) / ry, vx = (-x1 - cx1) / rx, vy = (-y1 - cy1) / ry;
+        double n = Math.sqrt(ux * ux + uy * uy);
+        double startA = Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, ux / n))));
+        if (uy < 0) startA = -startA;
+        double dA = Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, (ux * vx + uy * vy) / Math.sqrt((ux * ux + uy * uy) * (vx * vx + vy * vy))))));
+        if (ux * vy - uy * vx < 0) dA = -dA;
+        if (!sweep && dA > 0) dA -= 360.0;
+        else if (sweep && dA < 0) dA += 360.0;
+        p.arcTo(new RectF((float)(cx - rx), (float)(cy - ry), (float)(cx + rx), (float)(cy + ry)), (float)startA, (float)dA);
+    }
+
+    private static Bitmap bakeLucideHandBitmap(Context ctx, int szPx, boolean grabbed) {
+        Bitmap bmp = Bitmap.createBitmap(szPx, szPx, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bmp);
+        Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+        bg.setStyle(Paint.Style.FILL);
+        bg.setColor((ThemeManager.get().accent & 0x00FFFFFF) | 0x80000000);
+        c.drawCircle(szPx * 0.5f, szPx * 0.5f, szPx * 0.48f, bg);
+        bg.setStyle(Paint.Style.STROKE);
+        bg.setStrokeWidth(dp(ctx, 1.5f));
+        bg.setColor(0x99FFFFFF);
+        c.drawCircle(szPx * 0.5f, szPx * 0.5f, szPx * 0.46f, bg);
+        float pad = szPx * 0.22f, sc = (szPx - pad * 2f) / 24f;
+        c.save(); c.translate(pad, pad); c.scale(sc, sc);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.STROKE); p.setColor(Color.WHITE); p.setStrokeWidth(2.1f);
+        p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND);
+        Path path = new Path();
+        if (!grabbed) {
+            path.moveTo(18, 11); path.lineTo(18, 6); svgArcTo(path, 18, 6, 2, 2, 0, false, false, 14, 6);
+            path.moveTo(14, 10); path.lineTo(14, 4); svgArcTo(path, 14, 4, 2, 2, 0, false, false, 10, 4); path.lineTo(10, 6);
+            path.moveTo(10, 10.5f); path.lineTo(10, 6); svgArcTo(path, 10, 6, 2, 2, 0, false, false, 6, 6); path.lineTo(6, 14);
+            path.moveTo(18, 8); svgArcTo(path, 18, 8, 2, 2, 0, true, true, 22, 8); path.lineTo(22, 14);
+            svgArcTo(path, 22, 14, 8, 8, 0, false, true, 14, 22); path.lineTo(12, 22);
+            path.cubicTo(9.2f, 22, 7.5f, 21.14f, 6.01f, 19.66f); path.lineTo(2.41f, 16.06f);
+            svgArcTo(path, 2.41f, 16.06f, 2, 2, 0, false, true, 5.24f, 13.24f); path.lineTo(7, 15);
+        } else {
+            path.moveTo(18, 11.5f); path.lineTo(18, 9); svgArcTo(path, 18, 9, 2, 2, 0, false, false, 14, 9); path.lineTo(14, 10.4f);
+            path.moveTo(14, 10); path.lineTo(14, 8); svgArcTo(path, 14, 8, 2, 2, 0, false, false, 10, 8); path.lineTo(10, 10);
+            path.moveTo(10, 9.9f); path.lineTo(10, 9); svgArcTo(path, 10, 9, 2, 2, 0, false, false, 6, 9); path.lineTo(6, 14);
+            path.moveTo(6, 14); svgArcTo(path, 6, 14, 2, 2, 0, false, false, 2, 14);
+            path.moveTo(18, 11); svgArcTo(path, 18, 11, 2, 2, 0, true, true, 22, 11); path.lineTo(22, 14);
+            svgArcTo(path, 22, 14, 8, 8, 0, false, true, 14, 22); path.lineTo(10, 22);
+            svgArcTo(path, 10, 22, 8, 8, 0, false, true, 2, 14);
+            svgArcTo(path, 2, 14, 2, 2, 0, true, true, 6, 14);
+        }
+        c.drawPath(path, p); c.restore();
+        return bmp;
+    }
+
     public static void attachFastScrollHandle(final android.widget.AbsListView listView,
                                               final android.widget.FrameLayout container,
                                               final int topMargin, final int bottomMargin,
@@ -627,22 +691,20 @@ public class UiKit {
         listView.setVerticalScrollBarEnabled(false);
         listView.setScrollBarSize(0);
         listView.setFastScrollEnabled(false);
-
         final Context ctx = container.getContext();
         final int sz = dp(ctx, 44);
-        final View handle = new View(ctx);
-        int fill50 = (ThemeManager.get().accent & 0x00FFFFFF) | 0x80000000;
-        handle.setBackground(boxBg(fill50, 0x99FFFFFF, dp(ctx, 1.5f), sz / 2f));
+        final Bitmap bmpNormal = bakeLucideHandBitmap(ctx, sz, false);
+        final Bitmap bmpGrab = bakeLucideHandBitmap(ctx, sz, true);
+        final android.widget.ImageView handle = new android.widget.ImageView(ctx);
+        handle.setImageBitmap(bmpNormal);
         handle.setAlpha(0f);
         handle.setVisibility(View.GONE);
-
         android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(sz, sz, android.view.Gravity.TOP | android.view.Gravity.END);
         lp.rightMargin = dp(ctx, 6);
         container.addView(handle, lp);
 
         final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
-        final boolean[] dragging = {false};
-        final boolean[] visible = {false};
+        final boolean[] dragging = {false}, visible = {false};
         final float[] smoothRatio = {-1f};
 
         final Runnable hideRun = () -> {
@@ -654,7 +716,6 @@ public class UiKit {
                 }).start();
             }
         };
-
         final Runnable showRun = () -> {
             ui.removeCallbacks(hideRun);
             if (!visible[0]) {
@@ -670,16 +731,13 @@ public class UiKit {
             int tot = listView.getCount();
             if (tot <= 1 || listView.getVisibility() != View.VISIBLE) return false;
             int ac = ev.getActionMasked();
-            float topLim = topMargin;
-            float botLim = Math.max(topLim + 1f, container.getHeight() - bottomMargin - sz);
+            float topLim = topMargin, botLim = Math.max(topLim + 1f, container.getHeight() - bottomMargin - sz);
             if (ac == android.view.MotionEvent.ACTION_DOWN) {
-                dragging[0] = true;
-                showRun.run();
-                handle.animate().scaleX(1.15f).scaleY(1.15f).setDuration(90).start();
+                dragging[0] = true; handle.setImageBitmap(bmpGrab); showRun.run();
+                handle.animate().scaleX(1.12f).scaleY(1.12f).setDuration(80).start();
                 return true;
             } else if (ac == android.view.MotionEvent.ACTION_MOVE) {
-                int[] loc = new int[2];
-                container.getLocationOnScreen(loc);
+                int[] loc = new int[2]; container.getLocationOnScreen(loc);
                 float ny = Math.max(topLim, Math.min(botLim, ev.getRawY() - loc[1] - sz * 0.5f));
                 handle.setTranslationY(ny);
                 float ratio = (ny - topLim) / Math.max(1f, botLim - topLim);
@@ -688,10 +746,9 @@ public class UiKit {
                 if (onJump != null) onJump.onJump(target, tot);
                 return true;
             } else if (ac == android.view.MotionEvent.ACTION_UP || ac == android.view.MotionEvent.ACTION_CANCEL) {
-                dragging[0] = false;
-                handle.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
-                ui.removeCallbacks(hideRun);
-                ui.postDelayed(hideRun, 1100);
+                dragging[0] = false; handle.setImageBitmap(bmpNormal);
+                handle.animate().scaleX(1f).scaleY(1f).setDuration(110).start();
+                ui.removeCallbacks(hideRun); ui.postDelayed(hideRun, 1100);
                 return true;
             }
             return false;
@@ -714,22 +771,15 @@ public class UiKit {
             @Override public void onScroll(android.widget.AbsListView v, int first, int vis, int tot) {
                 if (v.getVisibility() != View.VISIBLE || tot <= 1 || container.getHeight() <= 0) return;
                 if (!dragging[0]) {
-                    float topLim = topMargin;
-                    float botLim = Math.max(topLim + 1f, container.getHeight() - bottomMargin - sz);
+                    float topLim = topMargin, botLim = Math.max(topLim + 1f, container.getHeight() - bottomMargin - sz);
                     float rawRatio = -1f;
                     if (fOff != null && fRng != null && fExt != null) {
                         try {
-                            int off = (Integer) fOff.invoke(v);
-                            int rng = (Integer) fRng.invoke(v);
-                            int ext = (Integer) fExt.invoke(v);
-                            int denom = Math.max(1, rng - ext);
-                            rawRatio = Math.min(1f, Math.max(0f, (float) off / denom));
+                            int off = (Integer) fOff.invoke(v), rng = (Integer) fRng.invoke(v), ext = (Integer) fExt.invoke(v);
+                            rawRatio = Math.min(1f, Math.max(0f, (float) off / Math.max(1, rng - ext)));
                         } catch (Exception ignored) {}
                     }
-                    if (rawRatio < 0f) {
-                        int maxFirst = Math.max(1, tot - Math.max(1, vis));
-                        rawRatio = Math.min(1f, Math.max(0f, (float) first / maxFirst));
-                    }
+                    if (rawRatio < 0f) rawRatio = Math.min(1f, Math.max(0f, (float) first / Math.max(1, tot - Math.max(1, vis))));
                     if (smoothRatio[0] < 0f) smoothRatio[0] = rawRatio;
                     else smoothRatio[0] += (rawRatio - smoothRatio[0]) * 0.35f;
                     handle.setTranslationY(topLim + smoothRatio[0] * (botLim - topLim));

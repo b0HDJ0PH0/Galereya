@@ -339,6 +339,7 @@ public class AlbumScreen {
         readerHeader.addView(heartIc, new LinearLayout.LayoutParams(bsz, bsz));
         readerCounter = new TextView(act); readerCounter.setText((curPage + 1) + " / " + pages.size()); readerCounter.setTextColor(0xFFBBBBBB); readerCounter.setTextSize(12f); readerCounter.setPadding(UiKit.dp(act, 6), 0, UiKit.dp(act, 4), 0);
         readerHeader.addView(readerCounter); readerRoot.addView(readerHeader, new FrameLayout.LayoutParams(-1, hh));
+        zoomBox.onZoomEnter = () -> { if (readerHeader != null && readerHeader.getTranslationY() >= -1f) readerHeader.animate().translationY(-readerHeader.getHeight()).setDuration(140).start(); };
         attachScrollHide(readerList, readerHeader, wtDetector_wt); attachRtlGestures(rtlPageBox); attachRtlGestures(rtlNextBox); UiKit.attachFastScrollHandle(readerList, readerRoot, hh + UiKit.dp(act, 4), UiKit.getBottomInset(act) + UiKit.dp(act, 6), (target, tot) -> {
             if (!rtlMode) {
                 pendingWtTarget = -1;
@@ -501,8 +502,7 @@ public class AlbumScreen {
                 if (!rtlMode || (zoomBox != null && (zoomBox.isZoomed() || zoomBox.isPanning))) return;
                 UiKit.softVibrate(act); togglePageFav(curPage, true);
             }
-            @Override public boolean onSingleTapConfirmed(MotionEvent e) {
-                if (!rtlMode) return false;
+            @Override public boolean onSingleTapConfirmed(MotionEvent e) { if (!rtlMode || (zoomBox != null && zoomBox.isZoomed())) return false;
                 float w = Math.max(1f, v.getWidth());
                 if (e.getX() >= w * 0.25f && e.getX() <= w * 0.75f) {
                     boolean vis = readerHeader.getTranslationY() >= -1f;
@@ -1004,11 +1004,12 @@ public class AlbumScreen {
         private boolean isScaling = false; public boolean isPanning = false;
         private final ScaleGestureDetector sgd;
         public Runnable onCenterTap;
+        public Runnable onZoomEnter;
 
         public ZoomLayout(Context ctx) {
             super(ctx);
             sgd = new ScaleGestureDetector(ctx, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
-                public boolean onScaleBegin(ScaleGestureDetector d) { isScaling = true; return true; }
+                public boolean onScaleBegin(ScaleGestureDetector d) { isScaling = true; if (onZoomEnter != null) onZoomEnter.run(); return true; }
                 public boolean onScale(ScaleGestureDetector d) {
                     float prev = scale;
                     scale = Math.max(1f, Math.min(3.5f, scale * d.getScaleFactor()));
@@ -1025,7 +1026,7 @@ public class AlbumScreen {
         public void resetZoom() { scale = 1f; posX = 0f; posY = 0f; isScaling = false; invalidate(); }
         public void toggleDoubleTap(float x, float y) {
             if (scale > 1.05f) { resetZoom(); }
-            else { scale = 2.2f; posX = x * (1f - scale); posY = y * (1f - scale); clamp(); invalidate(); }
+            else { scale = 2.2f; posX = x * (1f - scale); posY = y * (1f - scale); clamp(); if (onZoomEnter != null) onZoomEnter.run(); invalidate(); }
         }
 
         private void clamp() {
