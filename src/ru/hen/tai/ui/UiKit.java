@@ -240,7 +240,7 @@ public class UiKit {
     }
 
     public static class TablerIconView extends View {
-        public static final int HEART = 1, HOURGLASS = 2, REFRESH = 3, SETTINGS = 4, BACK = 5, SUN = 6, CROP = 7, READ_MODE = 8, ROTATE = 9, TRASH = 10, INFO = 11, MENU = 12, TAG = 13, FOLDER_PLUS = 14, EYE = 15, VIEW_MODE = 16, SORT = 17, SEARCH = 18, COPY = 19, MOVE = 20, SHARE = 21, EDIT = 22, LINK = 23, CHECK_ALL = 24;
+        public static final int HEART = 1, HOURGLASS = 2, REFRESH = 3, SETTINGS = 4, BACK = 5, SUN = 6, CROP = 7, READ_MODE = 8, ROTATE = 9, TRASH = 10, INFO = 11, MENU = 12, TAG = 13, FOLDER_PLUS = 14, EYE = 15, VIEW_MODE = 16, SORT = 17, SEARCH = 18, COPY = 19, MOVE = 20, SHARE = 21, EDIT = 22, LINK = 23, CHECK_ALL = 24, EYE_OFF = 25;
         private final int type;
         private int color = 0xFFDDDDDD;
         private boolean filled = false;
@@ -442,6 +442,13 @@ public class UiKit {
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
             c.drawLine(4 * s, 12.5f * s, 8.5f * s, 17 * s, p); c.drawLine(8.5f * s, 17 * s, 18 * s, 7.5f * s, p);
             c.drawLine(11 * s, 12.5f * s, 13.5f * s, 15 * s, p); c.drawLine(13.5f * s, 15 * s, 21 * s, 7.5f * s, p);
+        }else if(type == EYE_OFF){
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
+            path.moveTo(2.5f * s, 12 * s); path.quadTo(12 * s, 1 * s, 21.5f * s, 12 * s);
+            path.quadTo(12 * s, 23 * s, 2.5f * s, 12 * s);
+            c.drawPath(path, p); c.drawCircle(12 * s, 12 * s, 2.5f * s, p);
+            float ext = 2.2f * pulse * s;
+            c.drawLine((4 - ext) * s, (4 - ext) * s, (20 + ext) * s, (20 + ext) * s, p);
         }else if(type == TRASH){
                 float lidAng = (animStart > 0L) ? (-36f * (float) Math.sin(animT * Math.PI)) : 0f;
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
