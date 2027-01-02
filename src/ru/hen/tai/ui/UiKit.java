@@ -90,8 +90,20 @@ public class UiKit {
         if (dlg.getWindow() != null) dlg.getWindow().setLayout((int)(ctx.getResources().getDisplayMetrics().widthPixels * 0.86f), -2);
         dlg.show();
     }
-    public static void toast(Context ctx, String msg) {
-        android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show();
+    public static void toast(Context ctx, String msg) { android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show(); }
+    public static void showLongToast(final Context ctx, final String msg, final int durationMs) {
+        final android.widget.Toast t = android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG);
+        t.show();
+        final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+        final long end = android.os.SystemClock.uptimeMillis() + durationMs;
+        h.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (android.os.SystemClock.uptimeMillis() < end) {
+                    t.show();
+                    h.postDelayed(this, 2500L);
+                }
+            }
+        }, 2500L);
     }
     public static void showMenuAtTouch(android.widget.PopupWindow pw, View menu, View root, float rawX, float rawY) {
         menu.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));

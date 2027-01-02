@@ -90,7 +90,7 @@ public class CatFacts {
         title.setPadding(0, 0, 0, UiKit.dp(ctx, 4));
         box.addView(title);
 
-        TextView sub = UiKit.captionText(ctx, "Всего тапов по коту: " + getTapCount(ctx) + " (нажмите мимо окна, чтобы закрыть)");
+        TextView sub = UiKit.captionText(ctx, "Всего тапов по коту: " + getTapCount(ctx));
         sub.setPadding(0, 0, 0, UiKit.dp(ctx, 10));
         box.addView(sub);
 

@@ -168,7 +168,8 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         row1.addView(favSortBtn, marginLeft(p5));
         favIcon = new UiKit.TablerIconView(this, UiKit.TablerIconView.HEART);
         favFilterBtn = iconButton(favIcon);
-        favFilterBtn.setOnClickListener(v -> { favOnly = !favOnly; updateFilterBtns(); filterAndRender(); });
+        favFilterBtn.setOnClickListener(v -> { favOnly = !favOnly; updateFilterBtns();
+        UiKit.attachFastScrollHandle(mainGrid, root, UiKit.dp(this, 245) + UiKit.getTopInset(this), UiKit.getBottomInset(this) + UiKit.dp(this, 6), (target, tot) -> mainGrid.setSelection(target)); filterAndRender(); });
         row1.addView(favFilterBtn, marginLeft(p5));
 
         todoIcon = new UiKit.TablerIconView(this, UiKit.TablerIconView.HOURGLASS);
@@ -545,7 +546,8 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         cnt.setTextColor(0xFFBBBBBB); cnt.setTextSize(12f); cnt.setPadding(UiKit.dp(this, 8), 0, UiKit.dp(this, 4), 0);
         hdr.addView(cnt);
         subRoot.addView(hdr, new FrameLayout.LayoutParams(-1, hh));
-        attachSubScrollHide(subGrid, hdr); UiKit.applyGlobalPressAnim(subRoot); deck.push(subRoot, true);
+        attachSubScrollHide(subGrid, hdr);
+        UiKit.attachFastScrollHandle(subGrid, subRoot, hh + UiKit.dp(this, 4), UiKit.getBottomInset(this) + UiKit.dp(this, 6), (target, tot) -> subGrid.setSelection(target)); UiKit.applyGlobalPressAnim(subRoot); deck.push(subRoot, true);
     }
 
     private void attachGridClicks(final GridView gv, final List<ComicItem> list) {

@@ -97,7 +97,7 @@ public class CatPeekManager {
                     UiKit.softVibrate(getContext());
                     CatFacts.addTap(getContext());
                     String fact = CatFacts.unlockRandomFact(getContext());
-                    UiKit.toast(getContext(), "🐱 " + fact);
+                    UiKit.showLongToast(getContext(), "🐱 " + fact, 7000);
                     postDelayed(onFinish, 180);
                     return true;
                 }

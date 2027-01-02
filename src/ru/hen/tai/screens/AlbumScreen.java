@@ -225,6 +225,7 @@ public class AlbumScreen {
         UiKit.TablerIconView backIc = new UiKit.TablerIconView(act, UiKit.TablerIconView.BACK);
         backIc.setState(Color.WHITE, false, false);
         backIc.setOnClickListener(v -> deck.pop(true));
+        backIc.setOnLongClickListener(v -> { UiKit.softVibrate(act); UiKit.toast(act, "Назад к страницам"); return true; });
         gridHeader.addView(backIc, new LinearLayout.LayoutParams(UiKit.dp(act, 36), UiKit.dp(act, 36)));
 
         TextView title = new TextView(act); title.setText(folderTitle); title.setTextColor(Color.WHITE);
@@ -314,18 +315,23 @@ public class AlbumScreen {
         readerHeader.addView(sunIc, new LinearLayout.LayoutParams(bsz, bsz));
         cropIc = new UiKit.TablerIconView(act, UiKit.TablerIconView.CROP); cropIc.setPadding(padIc, padIc, padIc, padIc);
         cropIc.setState(cropBorders ? ThemeManager.get().accent : 0xFFDDDDDD, false, false);
+        cropIc.setOnLongClickListener(v -> { UiKit.softVibrate(act); UiKit.toast(act, "Автообрезка пустых полей"); return true; });
         cropIc.setOnClickListener(v -> { cropIc.playAnim(); cropBorders = !cropBorders; act.getSharedPreferences("ComicPrefs", Context.MODE_PRIVATE).edit().putBoolean("crop_borders", cropBorders).apply(); cropIc.setState(cropBorders ? ThemeManager.get().accent : 0xFFDDDDDD, false, false); memCache.evictAll(); readerAdp.notifyDataSetChanged(); if (rtlMode) showRtlPage(curPage); });
         readerHeader.addView(cropIc, new LinearLayout.LayoutParams(bsz, bsz));
         modeIc = new UiKit.TablerIconView(act, UiKit.TablerIconView.READ_MODE); modeIc.setPadding(padIc, padIc, padIc, padIc);
         modeIc.setState(rtlMode ? ThemeManager.get().accent : 0xFFDDDDDD, false, false);
+        modeIc.setOnLongClickListener(v -> { UiKit.softVibrate(act); UiKit.toast(act, "Режим чтения: Вебтун / Постранично"); return true; });
         modeIc.setOnClickListener(v -> { modeIc.playAnim(); rtlMode = !rtlMode; act.getSharedPreferences("ComicPrefs", Context.MODE_PRIVATE).edit().putBoolean("rtl_page_mode", rtlMode).apply(); modeIc.setState(rtlMode ? ThemeManager.get().accent : 0xFFDDDDDD, false, false); rotIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE); if (trashIc != null) trashIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE); applyReaderMode(curPage); });
         readerHeader.addView(modeIc, new LinearLayout.LayoutParams(bsz, bsz));
         rotIc = new UiKit.TablerIconView(act, UiKit.TablerIconView.ROTATE); rotIc.setPadding(padIc, padIc, padIc, padIc);
         rotIc.setState(0xFFDDDDDD, false, false); rotIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE); if (trashIc != null) trashIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE);
+        rotIc.setOnLongClickListener(v -> { UiKit.softVibrate(act); UiKit.toast(act, "Повернуть страницу на 90°"); return true; });
         rotIc.setOnClickListener(v -> { rotIc.playAnim(); rotateCurrentPage90(); });
-        readerHeader.addView(rotIc, new LinearLayout.LayoutParams(bsz, bsz)); trashIc = new UiKit.TablerIconView(act, UiKit.TablerIconView.TRASH); trashIc.setPadding(padIc, padIc, padIc, padIc); trashIc.setState(0xFFFF6B6B, false, false); trashIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE); trashIc.setOnClickListener(v -> { trashIc.playAnim(); confirmDeletePage(curPage); }); readerHeader.addView(trashIc, new LinearLayout.LayoutParams(bsz, bsz));
+        readerHeader.addView(rotIc, new LinearLayout.LayoutParams(bsz, bsz)); trashIc = new UiKit.TablerIconView(act, UiKit.TablerIconView.TRASH); trashIc.setPadding(padIc, padIc, padIc, padIc); trashIc.setState(0xFFFF6B6B, false, false); trashIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE); trashIc.setOnLongClickListener(v -> { UiKit.softVibrate(act); UiKit.toast(act, "Удалить текущую страницу"); return true; });
+        trashIc.setOnClickListener(v -> { trashIc.playAnim(); confirmDeletePage(curPage); }); readerHeader.addView(trashIc, new LinearLayout.LayoutParams(bsz, bsz));
         heartIc = new UiKit.TablerIconView(act, UiKit.TablerIconView.HEART); heartIc.setPadding(padIc, padIc, padIc, padIc);
         heartIc.setState(isAlbumFav ? 0xFFFF1744 : 0xFFDDDDDD, isAlbumFav, false);
+        heartIc.setOnLongClickListener(v -> { UiKit.softVibrate(act); UiKit.toast(act, "Альбом в избранное"); return true; });
         heartIc.setOnClickListener(v -> {
             if (albumPath == null || albumPath.isEmpty()) return;
             if (isAlbumFav) favSet.remove(albumPath); else favSet.add(albumPath);
