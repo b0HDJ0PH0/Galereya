@@ -587,7 +587,8 @@ public class ExplorerScreen {
         String albPath = e.isCbz ? target.getAbsolutePath() : target.getParentFile().getAbsolutePath();
         String initPage = e.isCbz ? null : target.getName();
         AlbumScreen alb = new AlbumScreen(act, repo, deck, albPath, new File(albPath).getName(), initPage, repo.getStringSetPref("favorites_json"), null);
-        alb.open(false);
+        if (act instanceof ru.hen.tai.MainActivity) ((ru.hen.tai.MainActivity) act).attachExternalAlbum(alb);
+        alb.openStandaloneReader();
     }
 
     private void toggleSelect(FastFileEngine.Entry e) { UiKit.softVibrate(act); if (selectedPaths.contains(e.path)) selectedPaths.remove(e.path); else selectedPaths.add(e.path); updateSelectionHeader(); renderEntries(); }

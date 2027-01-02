@@ -12,8 +12,57 @@ import android.util.TypedValue;
 import android.view.*;
 import android.widget.*;
 
-public class TileView extends FrameLayout { public static boolean showBadges = true;
-    private final ImageView img;private View glass;
+public class TileView extends FrameLayout {
+    public static class FolderSvgView extends View {
+        private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path path = new android.graphics.Path();
+        public FolderSvgView(Context c) {
+            super(c);
+            p.setStyle(android.graphics.Paint.Style.STROKE);
+            p.setColor(0xFF8E8E93);
+            p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+        }
+        @Override protected void onDraw(android.graphics.Canvas c) {
+            float w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float sz = Math.min(w, h) * 0.60f;
+            float s = sz / 24f;
+            c.save();
+            c.translate((w - sz) * 0.5f, (h - sz) * 0.36f);
+            p.setStrokeWidth(2f * s);
+            path.reset();
+            path.moveTo(3 * s, 8.2f * s);
+            path.cubicTo(3 * s, 7.08f * s, 3 * s, 6.52f * s, 3.22f * s, 6.09f * s);
+            path.cubicTo(3.41f * s, 5.72f * s, 3.72f * s, 5.41f * s, 4.09f * s, 5.22f * s);
+            path.cubicTo(4.52f * s, 5 * s, 5.08f * s, 5 * s, 6.2f * s, 5 * s);
+            path.lineTo(9.67f * s, 5 * s);
+            path.cubicTo(10.16f * s, 5 * s, 10.41f * s, 5 * s, 10.64f * s, 5.06f * s);
+            path.cubicTo(10.84f * s, 5.10f * s, 11.04f * s, 5.19f * s, 11.22f * s, 5.29f * s);
+            path.cubicTo(11.42f * s, 5.42f * s, 11.59f * s, 5.59f * s, 11.94f * s, 5.94f * s);
+            path.lineTo(12.06f * s, 6.06f * s);
+            path.cubicTo(12.41f * s, 6.41f * s, 12.58f * s, 6.58f * s, 12.78f * s, 6.71f * s);
+            path.cubicTo(12.96f * s, 6.81f * s, 13.16f * s, 6.90f * s, 13.36f * s, 6.94f * s);
+            path.cubicTo(13.59f * s, 7 * s, 13.84f * s, 7 * s, 14.33f * s, 7 * s);
+            path.lineTo(17.8f * s, 7 * s);
+            path.cubicTo(18.92f * s, 7 * s, 19.48f * s, 7 * s, 19.91f * s, 7.22f * s);
+            path.cubicTo(20.28f * s, 7.41f * s, 20.59f * s, 7.72f * s, 20.78f * s, 8.09f * s);
+            path.cubicTo(21 * s, 8.52f * s, 21 * s, 9.08f * s, 21 * s, 10.2f * s);
+            path.lineTo(21 * s, 15.8f * s);
+            path.cubicTo(21 * s, 16.92f * s, 21 * s, 17.48f * s, 20.78f * s, 17.91f * s);
+            path.cubicTo(20.59f * s, 18.28f * s, 20.28f * s, 18.59f * s, 19.91f * s, 18.78f * s);
+            path.cubicTo(19.48f * s, 19 * s, 18.92f * s, 19 * s, 17.8f * s, 19 * s);
+            path.lineTo(6.2f * s, 19 * s);
+            path.cubicTo(5.08f * s, 19 * s, 4.52f * s, 19 * s, 4.09f * s, 18.78f * s);
+            path.cubicTo(3.72f * s, 18.59f * s, 3.41f * s, 18.28f * s, 3.22f * s, 17.91f * s);
+            path.cubicTo(3 * s, 17.48f * s, 3 * s, 16.92f * s, 3 * s, 15.8f * s);
+            path.close();
+            c.drawPath(path, p);
+            c.restore();
+        }
+    }
+ public static boolean showBadges = true;
+    private final ImageView img; private final FolderSvgView folderSvg; private View glass;
     private final TextView fallback, cbzBadge;
     private final LinearLayout badges;
     private final UiKit.TablerIconView heartBadge, todoBadge;
@@ -24,7 +73,7 @@ public class TileView extends FrameLayout { public static boolean showBadges = t
         setClipToOutline(true);
         img = new ImageView(c);
         img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        addView(img, new LayoutParams(-1, -1));
+        addView(img, new LayoutParams(-1, -1)); folderSvg = new FolderSvgView(c); folderSvg.setVisibility(GONE); addView(folderSvg, new LayoutParams(-1, -1));
 
         fallback = new TextView(c);
         fallback.setTextColor(0xFFE0E0E0);
@@ -116,8 +165,16 @@ public class TileView extends FrameLayout { public static boolean showBadges = t
         if ((it.cover != null && !it.cover.isEmpty()) || (it.orig != null && !it.orig.isEmpty())) {
             fallback.setVisibility(GONE);
             img.setVisibility(VISIBLE);
+            boolean isDir = (it.cover != null && it.cover.startsWith("dir://"));
+            folderSvg.setVisibility(GONE);
+            fallback.setGravity(Gravity.CENTER);
             CoverLoader.load(it.cover, it.orig, img, () -> {
                 img.setVisibility(GONE);
+                if (isDir) {
+                    folderSvg.setVisibility(VISIBLE);
+                    fallback.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+                    fallback.setPadding(UiKit.dp(getContext(), 4), 0, UiKit.dp(getContext(), 4), UiKit.dp(getContext(), 6));
+                }
                 fallback.setVisibility(VISIBLE);
             });
         } else {

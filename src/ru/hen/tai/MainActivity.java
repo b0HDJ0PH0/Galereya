@@ -504,7 +504,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
     private LinearLayout buildStaticGrid(List<ComicItem> items) {
         LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
         int cols = activeCols(), sw = screenW(), gap = UiKit.dp(this, 1);
-        int cw = Math.max(1, (sw - gap * (cols + 1)) / cols), ch = (int)(cw * 1.5f);
+        int cw = Math.max(1, (sw - gap * (cols + 1)) / cols), ch = (int)(cw * 1.5f); boolean hlOld = getSharedPreferences("ComicPrefs", MODE_PRIVATE).getBoolean("explorer_highlight_folders", false);
         for (int i = 0; i < items.size(); i += cols) {
             LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL); row.setPadding(gap, 0, gap, gap);
             for (int c = 0; c < cols; c++) {
@@ -516,7 +516,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
                     UiKit.softVibrate(this);
                     CatalogModals.showTileCtxMenu(this, v, it, repo, favSet, todoSet, allTags, selectedTags, this); return true;
                 });
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(cw, ch); if (c > 0) lp.leftMargin = gap;
+                int itemH = (it.isGroup && !hlOld) ? cw : ch; LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(cw, itemH); if (c > 0) lp.leftMargin = gap;
                 row.addView(tv, lp);
             }
             col.addView(row);
@@ -609,6 +609,10 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
                 return false;
             }
         });
+    }
+        public void attachExternalAlbum(AlbumScreen alb) {
+        if (activeAlbum != null) activeAlbum.cleanup();
+        activeAlbum = alb;
     }
     @Override public void onOpenItem(ComicItem item) {
         if (activeAlbum != null) { activeAlbum.cleanup(); activeAlbum = null; }

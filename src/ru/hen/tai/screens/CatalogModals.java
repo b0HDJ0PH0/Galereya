@@ -233,19 +233,23 @@ public class CatalogModals {
             }
         });
 
+        final boolean initLegacy = prefs.getBoolean("use_legacy_catalog", false);
+        final boolean initHighlight = prefs.getBoolean("explorer_highlight_folders", false);
+        final boolean[] pendingLegacy = {initLegacy};
+        final boolean[] pendingHighlight = {initHighlight};
+
         LinearLayout rowMode = new LinearLayout(ctx);
         rowMode.setGravity(Gravity.CENTER_VERTICAL);
         rowMode.setBackground(UiKit.boxBg(0xFF141414, 0xFF333333, 1, UiKit.dp(ctx, 6)));
         int pm = UiKit.dp(ctx, 10);
         rowMode.setPadding(pm, pm, pm, pm);
-        final TextView tvMode = UiKit.bodyText(ctx, prefs.getBoolean("use_legacy_catalog", false) ? "Вид: Каталог (Старый)" : "Вид: Проводник (Новый)");
+        final TextView tvMode = UiKit.bodyText(ctx, initLegacy ? "Вид: Каталог (Старый)" : "Вид: Проводник (Новый)");
         rowMode.addView(tvMode, new LinearLayout.LayoutParams(0, -2, 1f));
         MorphIconSwitch swMode = new MorphIconSwitch(ctx);
-        swMode.setChecked(!prefs.getBoolean("use_legacy_catalog", false));
+        swMode.setChecked(!initLegacy);
         swMode.setOnCheckedChangeListener((v, ch) -> {
-            prefs.edit().putBoolean("use_legacy_catalog", !ch).commit();
+            pendingLegacy[0] = !ch;
             tvMode.setText(ch ? "Вид: Проводник (Новый)" : "Вид: Каталог (Старый)");
-            if (cb != null) { dlg.dismiss(); cb.onThemeChanged(); }
         });
         rowMode.addView(swMode, new LinearLayout.LayoutParams(UiKit.dp(ctx, 54), UiKit.dp(ctx, 28)));
         LinearLayout.LayoutParams rmLp = new LinearLayout.LayoutParams(-1, -2); rmLp.bottomMargin = UiKit.dp(ctx, 10);
@@ -257,11 +261,8 @@ public class CatalogModals {
         rowFld.setPadding(pm, pm, pm, pm);
         rowFld.addView(UiKit.bodyText(ctx, "Выделять папки (рамка 2:3)"), new LinearLayout.LayoutParams(0, -2, 1f));
         MorphIconSwitch swFld = new MorphIconSwitch(ctx);
-        swFld.setChecked(prefs.getBoolean("explorer_highlight_folders", false));
-        swFld.setOnCheckedChangeListener((v, ch) -> {
-            prefs.edit().putBoolean("explorer_highlight_folders", ch).commit();
-            if (cb != null) cb.onThemeChanged();
-        });
+        swFld.setChecked(initHighlight);
+        swFld.setOnCheckedChangeListener((v, ch) -> { pendingHighlight[0] = ch; });
         rowFld.addView(swFld, new LinearLayout.LayoutParams(UiKit.dp(ctx, 54), UiKit.dp(ctx, 28)));
         box.addView(rowFld, rmLp);
 
@@ -298,6 +299,8 @@ public class CatalogModals {
         bCancel.setOnClickListener(v -> dlg.dismiss());
         TextView bSave = actionBtn(ctx, "Сохранить", ThemeManager.get().accent, Color.BLACK);
         bSave.setOnClickListener(v -> {
+            boolean needRestart = (pendingLegacy[0] != initLegacy) || (pendingHighlight[0] != initHighlight);
+            prefs.edit().putBoolean("use_legacy_catalog", pendingLegacy[0]).putBoolean("explorer_highlight_folders", pendingHighlight[0]).commit();
             saved[0] = true;
             prefs.edit()
                 .putBoolean("nj_32bit", draft[0])
@@ -308,7 +311,7 @@ public class CatalogModals {
             if (!p.isEmpty()) { try { JSONObject o = new JSONObject(); o.put("path", p); o.put("enabled", true); items.add(o); } catch (Exception ignored) {} }
             JSONArray out = new JSONArray(); for (JSONObject o : items) out.put(o);
             repo.savePathsJson(out.toString());
-            dlg.dismiss();
+            dlg.dismiss(); if (needRestart && cb != null) { cb.onThemeChanged(); return; }
         });
         btns.addView(bCancel, new LinearLayout.LayoutParams(0, -2, 1f));
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, -2, 1f);

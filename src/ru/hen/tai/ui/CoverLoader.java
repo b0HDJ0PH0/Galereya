@@ -91,6 +91,11 @@ public class CoverLoader {
     }
 
     private static Bitmap decodeUri(String u) {
+        if (u != null && u.startsWith("dir://")) {
+            String real = ru.hen.tai.data.FastFileEngine.findDirCoverFast(new File(u.substring(6)));
+            if (real == null) return null;
+            u = real;
+        }
         try {
             if (u.startsWith("cbz://")) {
                 String raw = u.substring(6);

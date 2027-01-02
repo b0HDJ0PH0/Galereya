@@ -110,9 +110,15 @@ public class FastFileEngine {
                     else if (ev == org.xmlpull.v1.XmlPullParser.TEXT) {
                         String val = xp.getText() != null ? xp.getText().trim() : "";
                         if (!val.isEmpty()) {
-                            if ("genre".equals(curTag) || "tag".equals(curTag)) out.add("g:" + val);
-                            else if ("writer".equals(curTag) || "author".equals(curTag)) out.add("w:" + val);
-                            else if ("penciller".equals(curTag) || "artist".equals(curTag)) out.add("p:" + val);
+                            String pref = ("genre".equals(curTag) || "tag".equals(curTag) || "tags".equals(curTag)) ? "g:"
+                                    : (("writer".equals(curTag) || "author".equals(curTag)) ? "w:"
+                                    : (("penciller".equals(curTag) || "artist".equals(curTag)) ? "p:" : null));
+                            if (pref != null) {
+                                for (String part : val.split(",")) {
+                                    String clean = part.trim();
+                                    if (!clean.isEmpty() && !out.contains(pref + clean)) out.add(pref + clean);
+                                }
+                            }
                         }
                     }
                     ev = xp.next();
@@ -161,20 +167,15 @@ public class FastFileEngine {
             String name = f.getName();
             if (!showHiddenSession && (name.startsWith(".") || hidden.contains(abs))) continue;
             if (f.isDirectory()) {
-                File[] sub = f.listFiles();
-                if (sub == null) continue;
-                int cnt = 0;
-                for (File sf : sub) {
-                    if (sf.isDirectory() || ComicRepo.isImg(sf.getName()) || sf.getName().toLowerCase().endsWith(".cbz")) cnt++;
-                }
-                if (cnt == 0) continue; // пустые системные папки без медиа/подпапок пропускаем
+                String[] names = f.list();
+                if (names == null || names.length == 0) continue;
                 Entry e = new Entry();
                 e.name = name;
                 e.path = abs;
                 e.isDir = true;
                 e.mtime = f.lastModified();
-                e.childCount = cnt;
-                e.coverUri = findDirCoverFast(f);
+                e.childCount = names.length;
+                e.coverUri = "dir://" + abs;
                 out.add(e);
             } else if (f.isFile()) {
                 String nl = name.toLowerCase();
@@ -257,7 +258,7 @@ public class FastFileEngine {
     }
 
     private static void scanXmlRecursive(File dir, int depth) {
-        if (depth > 8 || dir == null || !dir.exists()) return;
+        if (depth > 14 || dir == null || !dir.exists()) return;
         File[] files = dir.listFiles();
         if (files == null) return;
         List<String> tags = new ArrayList<>();
