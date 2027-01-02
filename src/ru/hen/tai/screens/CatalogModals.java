@@ -31,7 +31,9 @@ public class CatalogModals {
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dlg.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
 
+        final FrameLayout dlgRoot = new FrameLayout(ctx);
         LinearLayout box = makeBox(ctx);
+        dlgRoot.addView(box, new FrameLayout.LayoutParams(-1, -2));
         box.addView(makeTitle(ctx, "Настройки", Color.WHITE));
 
         final LinearLayout listBox = new LinearLayout(ctx);
@@ -75,11 +77,11 @@ public class CatalogModals {
                 row.addView(tv, new LinearLayout.LayoutParams(0, -2, 1f));
 
                 TextView bXml = miniBtn(ctx, "+XML", ThemeManager.get().secondary, ThemeManager.get().secondary);
-                bXml.setOnClickListener(v -> XmlEditorScreen.openMassForDir(ctx, box, repo, it.optString("path", ""), allTags, cb));
+                bXml.setOnClickListener(v -> XmlEditorScreen.openMassForDir(ctx, dlgRoot, repo, it.optString("path", ""), allTags, cb));
                 row.addView(bXml);
 
                 TextView bDelXml = miniBtn(ctx, "-XML", 0xFFFFB74D, 0xFFFFB74D);
-                bDelXml.setOnClickListener(v -> showXmlDel(ctx, box, repo, it.optString("path", ""), cb));
+                bDelXml.setOnClickListener(v -> showXmlDel(ctx, dlgRoot, repo, it.optString("path", ""), cb));
                 row.addView(bDelXml);
 
                 TextView bRm = miniBtn(ctx, "✕", 0xFFFF6B6B, 0xFF552222);
@@ -221,8 +223,8 @@ public class CatalogModals {
         btns.addView(bSave, slp);
         box.addView(btns);
 
-        UiKit.applyGlobalPressAnim(box);
-        dlg.setContentView(box);
+        UiKit.applyGlobalPressAnim(dlgRoot);
+        dlg.setContentView(dlgRoot);
         dlg.getWindow().setLayout((int)(ctx.getResources().getDisplayMetrics().widthPixels * 0.92f), -2);
         dlg.show();
     }

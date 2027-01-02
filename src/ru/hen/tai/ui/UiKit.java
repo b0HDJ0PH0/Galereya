@@ -582,17 +582,70 @@ public class UiKit {
         final android.app.Activity act = (ctx instanceof android.app.Activity) ? (android.app.Activity) ctx : null;
         final android.view.ViewGroup decor = hostOverride != null ? hostOverride : ((act != null && act.getWindow() != null) ? (android.view.ViewGroup) act.getWindow().getDecorView() : null);
         final android.widget.ProgressBar pb = spinner(ctx);
-        final android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(dp(ctx, 38), dp(ctx, 38), android.view.Gravity.CENTER);
-        if (decor != null) decor.post(() -> { if (pb.getParent() == null) decor.addView(pb, lp); });
+        final android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(dp(ctx, 42), dp(ctx, 42), android.view.Gravity.CENTER);
+        final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+        final boolean[] finished = {false};
+        final Runnable showPb = () -> { if (!finished[0] && decor != null && pb.getParent() == null) decor.addView(pb, lp); };
+        h.postDelayed(showPb, 220);
         new Thread(() -> {
             try { if (bgTask != null) bgTask.run(); } finally {
                 if (taskKey != null) activeTasks.remove(taskKey);
-                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                h.post(() -> {
+                    finished[0] = true; h.removeCallbacks(showPb);
                     if (decor != null && pb.getParent() == decor) decor.removeView(pb);
                     if (uiDone != null) uiDone.run();
                 });
             }
         }).start();
+    }
+
+    public static class MickeyGloveHandleView extends View {
+        private float grabT = 0f;
+        private android.animation.ValueAnimator grabAnim;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        public MickeyGloveHandleView(Context c) { super(c); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND); }
+        public void setGrabbed(boolean grabbed) {
+            if (grabAnim != null) grabAnim.cancel();
+            grabAnim = android.animation.ValueAnimator.ofFloat(grabT, grabbed ? 1f : 0f);
+            grabAnim.setDuration(grabbed ? 110 : 160);
+            grabAnim.setInterpolator(new android.view.animation.DecelerateInterpolator());
+            grabAnim.addUpdateListener(a -> { grabT = (float) a.getAnimatedValue(); invalidate(); });
+            grabAnim.start();
+        }
+        @Override protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight(); if (w <= 0 || h <= 0) return;
+            float s = Math.min(w, h) / 48f;
+            c.save(); c.translate(w * 0.54f, h * 0.54f); c.rotate(-25f);
+            float sc = 1f - 0.08f * grabT; c.scale(sc, sc);
+            p.setStyle(Paint.Style.FILL); p.setColor(0xFFF5F5F7);
+            RectF cuff = new RectF(6f * s, -7f * s, 16f * s, 7f * s); c.drawRoundRect(cuff, 3.5f * s, 3.5f * s, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.1f * s); p.setColor(0xFF141418); c.drawRoundRect(cuff, 3.5f * s, 3.5f * s, p);
+            float curl = grabT * 6.5f * s; path.reset();
+            path.moveTo(8f * s, -8.5f * s);
+            path.cubicTo(5f * s, -15f * s + curl * 0.4f, -3f * s, -17f * s + curl * 0.6f, -5f * s + curl * 0.5f, -12.5f * s + curl * 0.5f);
+            path.cubicTo(-6f * s + curl * 0.5f, -10f * s + curl * 0.4f, -2f * s, -8.5f * s, 0f, -8f * s);
+            path.lineTo(-14f * s + curl, -7.5f * s);
+            path.cubicTo(-18f * s + curl, -7.5f * s, -18f * s + curl, -3.2f * s, -14f * s + curl, -3.2f * s);
+            path.lineTo(-4f * s, -3.2f * s);
+            path.lineTo(-16.5f * s + curl * 1.15f, -3.0f * s);
+            path.cubicTo(-20.5f * s + curl * 1.15f, -3.0f * s, -20.5f * s + curl * 1.15f, 1.5f * s, -16.5f * s + curl * 1.15f, 1.5f * s);
+            path.lineTo(-4f * s, 1.5f * s);
+            path.lineTo(-14.5f * s + curl, 1.7f * s);
+            path.cubicTo(-18.5f * s + curl, 1.7f * s, -18.5f * s + curl, 6.0f * s, -14.5f * s + curl, 6.0f * s);
+            path.lineTo(-3f * s, 6.0f * s);
+            path.lineTo(-10.5f * s + curl * 0.8f, 6.2f * s);
+            path.cubicTo(-14f * s + curl * 0.8f, 6.2f * s, -14f * s + curl * 0.8f, 10.0f * s, -10f * s + curl * 0.8f, 10.0f * s);
+            path.cubicTo(-2f * s, 10.5f * s, 5f * s, 9.5f * s, 8f * s, 7.5f * s);
+            path.close();
+            p.setStyle(Paint.Style.FILL); p.setColor(0xFFFFFFFF); c.drawPath(path, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.2f * s); p.setColor(0xFF141418); c.drawPath(path, p);
+            p.setStrokeWidth(1.6f * s);
+            c.drawLine(0f, -4.2f * s, 4.5f * s, -4.2f * s, p);
+            c.drawLine(-0.5f * s, -0.5f * s, 4.5f * s, -0.5f * s, p);
+            c.drawLine(0f, 3.2f * s, 4.5f * s, 3.2f * s, p);
+            c.restore();
+        }
     }
 
     public interface OnFastScroll { void onJump(int targetIndex, int totalCount); }
@@ -606,46 +659,44 @@ public class UiKit {
         listView.setFastScrollEnabled(false);
 
         final Context ctx = container.getContext();
-        final android.widget.TextView handle = new android.widget.TextView(ctx);
-        handle.setText("⋮");
-        handle.setTextColor(Color.BLACK);
-        handle.setTextSize(18f);
-        handle.setTypeface(null, Typeface.BOLD);
-        handle.setGravity(android.view.Gravity.CENTER);
-        handle.setBackground(boxBg(ThemeManager.get().accent, 0x88000000, dp(ctx, 1), dp(ctx, 14)));
-        if (android.os.Build.VERSION.SDK_INT >= 21) handle.setElevation(dp(ctx, 4));
+        final MickeyGloveHandleView handle = new MickeyGloveHandleView(ctx);
         handle.setAlpha(0f);
         handle.setVisibility(View.GONE);
 
-        final int hW = dp(ctx, 30), hH = dp(ctx, 54);
+        final int hW = dp(ctx, 46), hH = dp(ctx, 46);
         android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(hW, hH, android.view.Gravity.TOP | android.view.Gravity.END);
-        lp.rightMargin = dp(ctx, 4);
+        lp.rightMargin = dp(ctx, 2);
         container.addView(handle, lp);
 
         final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
         final boolean[] dragging = {false};
         final boolean[] visible = {false};
+        final android.animation.ValueAnimator[] fadeAnim = {null};
 
-        final Runnable hideRun = () -> {
-            if (!dragging[0] && visible[0]) {
-                visible[0] = false;
-                handle.animate().cancel();
-                handle.animate().alpha(0f).setDuration(260).withEndAction(() -> {
+        final Runnable fadeIn = () -> {
+            if (fadeAnim[0] != null) fadeAnim[0].cancel();
+            if (handle.getVisibility() != View.VISIBLE) { handle.setVisibility(View.VISIBLE); handle.bringToFront(); }
+            fadeAnim[0] = android.animation.ValueAnimator.ofFloat(handle.getAlpha(), 1f);
+            fadeAnim[0].setDuration(150);
+            fadeAnim[0].addUpdateListener(a -> handle.setAlpha((float) a.getAnimatedValue()));
+            fadeAnim[0].start();
+        };
+
+        final Runnable fadeOut = () -> {
+            if (fadeAnim[0] != null) fadeAnim[0].cancel();
+            fadeAnim[0] = android.animation.ValueAnimator.ofFloat(handle.getAlpha(), 0f);
+            fadeAnim[0].setDuration(280);
+            fadeAnim[0].addUpdateListener(a -> handle.setAlpha((float) a.getAnimatedValue()));
+            fadeAnim[0].addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator animation) {
                     if (!visible[0] && !dragging[0]) handle.setVisibility(View.GONE);
-                }).start();
-            }
+                }
+            });
+            fadeAnim[0].start();
         };
 
-        final Runnable showRun = () -> {
-            ui.removeCallbacks(hideRun);
-            if (!visible[0]) {
-                visible[0] = true;
-                handle.setVisibility(View.VISIBLE);
-                handle.bringToFront();
-                handle.animate().cancel();
-                handle.animate().alpha(0.95f).setDuration(160).start();
-            }
-        };
+        final Runnable hideRun = () -> { if (!dragging[0] && visible[0]) { visible[0] = false; fadeOut.run(); } };
+        final Runnable showRun = () -> { ui.removeCallbacks(hideRun); if (!visible[0]) { visible[0] = true; fadeIn.run(); } };
 
         handle.setOnTouchListener((v, ev) -> {
             int tot = listView.getCount();
@@ -654,27 +705,18 @@ public class UiKit {
             float topLim = topMargin;
             float botLim = Math.max(topLim + 1f, container.getHeight() - bottomMargin - hH);
             if (ac == android.view.MotionEvent.ACTION_DOWN) {
-                dragging[0] = true;
-                showRun.run();
-                handle.setScaleX(1.08f);
-                handle.setScaleY(1.08f);
-                return true;
+                dragging[0] = true; handle.setGrabbed(true); showRun.run(); return true;
             } else if (ac == android.view.MotionEvent.ACTION_MOVE) {
-                int[] loc = new int[2];
-                container.getLocationOnScreen(loc);
-                float localY = ev.getRawY() - loc[1] - hH * 0.5f;
-                float ny = Math.max(topLim, Math.min(botLim, localY));
+                int[] loc = new int[2]; container.getLocationOnScreen(loc);
+                float ny = Math.max(topLim, Math.min(botLim, ev.getRawY() - loc[1] - hH * 0.5f));
                 handle.setTranslationY(ny);
                 float ratio = (ny - topLim) / Math.max(1f, botLim - topLim);
                 int target = Math.max(0, Math.min(tot - 1, Math.round(ratio * (tot - 1))));
                 if (onJump != null) onJump.onJump(target, tot);
                 return true;
             } else if (ac == android.view.MotionEvent.ACTION_UP || ac == android.view.MotionEvent.ACTION_CANCEL) {
-                dragging[0] = false;
-                handle.setScaleX(1f);
-                handle.setScaleY(1f);
-                ui.removeCallbacks(hideRun);
-                ui.postDelayed(hideRun, 1100);
+                dragging[0] = false; handle.setGrabbed(false);
+                ui.removeCallbacks(hideRun); ui.postDelayed(hideRun, 1050);
                 return true;
             }
             return false;
@@ -684,10 +726,7 @@ public class UiKit {
             @Override public void onScrollStateChanged(android.widget.AbsListView v, int s) {
                 if (v.getVisibility() != View.VISIBLE || v.getCount() <= 1) return;
                 if (s != SCROLL_STATE_IDLE) showRun.run();
-                else {
-                    ui.removeCallbacks(hideRun);
-                    ui.postDelayed(hideRun, 1100);
-                }
+                else { ui.removeCallbacks(hideRun); ui.postDelayed(hideRun, 1050); }
             }
             @Override public void onScroll(android.widget.AbsListView v, int first, int vis, int tot) {
                 if (v.getVisibility() != View.VISIBLE || tot <= 1 || container.getHeight() <= 0) return;
