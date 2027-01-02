@@ -601,7 +601,7 @@ public class UiKit {
         final android.app.Activity act = (ctx instanceof android.app.Activity) ? (android.app.Activity) ctx : null;
         final android.view.ViewGroup decor = hostOverride != null ? hostOverride : ((act != null && act.getWindow() != null) ? (android.view.ViewGroup) act.getWindow().getDecorView() : null);
         final View pb = spinner(ctx);
-        final android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(dp(ctx, 42), dp(ctx, 42), android.view.Gravity.CENTER);
+        final android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(dp(ctx, 168), dp(ctx, 168), android.view.Gravity.CENTER);
         final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
         final boolean[] finished = {false};
         final Runnable showPb = () -> { if (!finished[0] && decor != null && pb.getParent() == null) decor.addView(pb, lp); };
@@ -630,12 +630,11 @@ public class UiKit {
 
         final Context ctx = container.getContext();
         final View handle = new View(ctx);
-        handle.setBackground(boxBg(ThemeManager.get().accent, 0x88000000, dp(ctx, 1.5f), dp(ctx, 10)));
-        handle.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        handle.setBackground(boxBg(ThemeManager.get().accent, 0x99000000, dp(ctx, 1.5f), dp(ctx, 9)));
         handle.setAlpha(0f);
         handle.setVisibility(View.GONE);
 
-        final int hW = dp(ctx, 14), hH = dp(ctx, 48);
+        final int hW = dp(ctx, 14), hH = dp(ctx, 52);
         android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(hW, hH, android.view.Gravity.TOP | android.view.Gravity.END);
         lp.rightMargin = dp(ctx, 4);
         container.addView(handle, lp);
@@ -648,7 +647,7 @@ public class UiKit {
             if (!dragging[0] && visible[0]) {
                 visible[0] = false;
                 handle.animate().cancel();
-                handle.animate().alpha(0f).setDuration(300).withEndAction(() -> {
+                handle.animate().alpha(0f).setDuration(320).withLayer().withEndAction(() -> {
                     if (!visible[0] && !dragging[0]) handle.setVisibility(View.GONE);
                 }).start();
             }
@@ -661,7 +660,7 @@ public class UiKit {
                 handle.setVisibility(View.VISIBLE);
                 handle.bringToFront();
                 handle.animate().cancel();
-                handle.animate().alpha(0.95f).setDuration(150).start();
+                handle.animate().alpha(0.95f).setDuration(160).withLayer().start();
             }
         };
 
@@ -674,22 +673,22 @@ public class UiKit {
             if (ac == android.view.MotionEvent.ACTION_DOWN) {
                 dragging[0] = true;
                 showRun.run();
-                handle.setScaleX(1.35f);
+                handle.animate().scaleX(1.3f).setDuration(90).start();
                 return true;
             } else if (ac == android.view.MotionEvent.ACTION_MOVE) {
                 int[] loc = new int[2];
                 container.getLocationOnScreen(loc);
                 float ny = Math.max(topLim, Math.min(botLim, ev.getRawY() - loc[1] - hH * 0.5f));
-                handle.setTranslationY(ny);
+                handle.setTranslationY(Math.round(ny));
                 float ratio = (ny - topLim) / Math.max(1f, botLim - topLim);
                 int target = Math.max(0, Math.min(tot - 1, Math.round(ratio * (tot - 1))));
                 if (onJump != null) onJump.onJump(target, tot);
                 return true;
             } else if (ac == android.view.MotionEvent.ACTION_UP || ac == android.view.MotionEvent.ACTION_CANCEL) {
                 dragging[0] = false;
-                handle.setScaleX(1f);
+                handle.animate().scaleX(1f).setDuration(120).start();
                 ui.removeCallbacks(hideRun);
-                ui.postDelayed(hideRun, 1000);
+                ui.postDelayed(hideRun, 1100);
                 return true;
             }
             return false;
@@ -699,15 +698,23 @@ public class UiKit {
             @Override public void onScrollStateChanged(android.widget.AbsListView v, int s) {
                 if (v.getVisibility() != View.VISIBLE || v.getCount() <= 1) return;
                 if (s != SCROLL_STATE_IDLE) showRun.run();
-                else { ui.removeCallbacks(hideRun); ui.postDelayed(hideRun, 1000); }
+                else {
+                    ui.removeCallbacks(hideRun);
+                    ui.postDelayed(hideRun, 1100);
+                }
             }
             @Override public void onScroll(android.widget.AbsListView v, int first, int vis, int tot) {
                 if (v.getVisibility() != View.VISIBLE || tot <= 1 || container.getHeight() <= 0) return;
                 if (!dragging[0]) {
                     float topLim = topMargin;
                     float botLim = Math.max(topLim + 1f, container.getHeight() - bottomMargin - hH);
-                    int maxFirst = Math.max(1, tot - Math.max(1, vis));
-                    float ratio = Math.min(1f, Math.max(0f, (float) first / maxFirst));
+                    float sub = 0f;
+                    View c0 = v.getChildAt(0);
+                    if (c0 != null && c0.getHeight() > 0) {
+                        sub = Math.max(0f, Math.min(1f, (float) -c0.getTop() / c0.getHeight()));
+                    }
+                    float maxIdx = Math.max(1f, tot - Math.max(1, vis) + 0.5f);
+                    float ratio = Math.min(1f, Math.max(0f, (first + sub) / maxIdx));
                     handle.setTranslationY(topLim + ratio * (botLim - topLim));
                 }
             }

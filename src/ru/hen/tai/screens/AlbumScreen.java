@@ -270,74 +270,6 @@ public class AlbumScreen {
             }
         });
         readerList.setPadding(0, hh, 0, UiKit.getBottomInset(act)); readerList.setClipToPadding(false); readerAdp = new ReaderAdapter(); readerList.setAdapter(readerAdp);
-        final TextView wtHandle_wt = new TextView(act);
-        wtHandle_wt.setText("⋮");
-        wtHandle_wt.setTextColor(Color.BLACK);
-        wtHandle_wt.setTextSize(18f);
-        wtHandle_wt.setTypeface(null, Typeface.BOLD);
-        wtHandle_wt.setGravity(Gravity.CENTER);
-        wtHandle_wt.setBackground(UiKit.boxBg(ThemeManager.get().accent, 0x66000000, UiKit.dp(act, 1), UiKit.dp(act, 14)));
-        wtHandle_wt.setAlpha(0f);
-        wtHandle_wt.setVisibility(View.GONE);
-        final boolean[] draggingHandle_wt = {false};
-        final Runnable hideHandle_wt = () -> {
-            if (!draggingHandle_wt[0]) wtHandle_wt.animate().alpha(0f).setDuration(220).withEndAction(() -> {
-                if (!draggingHandle_wt[0] && wtHandle_wt.getAlpha() <= 0.05f) wtHandle_wt.setVisibility(View.GONE);
-            }).start();
-        };
-        wtHandle_wt.setOnTouchListener((hv, ev) -> {
-            if (rtlMode || pages.isEmpty()) return false;
-            int ac = ev.getActionMasked();
-            float topLim = UiKit.getTopInset(act) + UiKit.dp(act, 52);
-            float botLim = Math.max(topLim + 1f, readerRoot.getHeight() - UiKit.getBottomInset(act) - UiKit.dp(act, 60));
-            if (ac == MotionEvent.ACTION_DOWN) { pendingWtTarget = -1;
-                draggingHandle_wt[0] = true;
-                wtHandle_wt.animate().cancel();
-                wtHandle_wt.setAlpha(1f);
-                return true;
-            } else if (ac == MotionEvent.ACTION_MOVE) {
-                float ny = Math.max(topLim, Math.min(botLim, ev.getRawY() - UiKit.dp(act, 27)));
-                wtHandle_wt.setTranslationY(ny);
-                float ratio = (ny - topLim) / Math.max(1f, botLim - topLim);
-                int target = Math.max(0, Math.min(pages.size() - 1, Math.round(ratio * (pages.size() - 1))));
-                curPage = target;
-                readerList.setSelectionFromTop(target, UiKit.getTopInset(act) + UiKit.dp(act, 46));
-                if (readerCounter != null) readerCounter.setText((target + 1) + " / " + pages.size());
-                return true;
-            } else if (ac == MotionEvent.ACTION_UP || ac == MotionEvent.ACTION_CANCEL) {
-                draggingHandle_wt[0] = false;
-                ui.removeCallbacks(hideHandle_wt);
-                ui.postDelayed(hideHandle_wt, 1100);
-                return true;
-            }
-            return false;
-        });
-        readerList.setOnScrollListener(new AbsListView.OnScrollListener() {
-            public void onScrollStateChanged(AbsListView v, int s) {
-                if (rtlMode || pages.size() <= 1) return;
-                if (s != SCROLL_STATE_IDLE) {
-                    ui.removeCallbacks(hideHandle_wt);
-                    if (wtHandle_wt.getVisibility() != View.VISIBLE) { wtHandle_wt.setVisibility(View.VISIBLE); wtHandle_wt.bringToFront(); }
-                    wtHandle_wt.animate().cancel();
-                    wtHandle_wt.setAlpha(0.95f);
-                } else {
-                    ui.removeCallbacks(hideHandle_wt);
-                    ui.postDelayed(hideHandle_wt, 1000);
-                }
-            }
-            public void onScroll(AbsListView v, int f, int vis, int tot) {
-                if (!rtlMode && tot > 0) {
-                    curPage = f;
-                    if (readerCounter != null) readerCounter.setText((f + 1) + " / " + tot);
-                    if (!draggingHandle_wt[0] && tot > 1 && readerRoot != null && readerRoot.getHeight() > 0) {
-                        float topLim = UiKit.getTopInset(act) + UiKit.dp(act, 52);
-                        float botLim = Math.max(topLim + 1f, readerRoot.getHeight() - UiKit.getBottomInset(act) - UiKit.dp(act, 60));
-                        float ratio = (float) f / Math.max(1, tot - 1);
-                        wtHandle_wt.setTranslationY(topLim + ratio * (botLim - topLim));
-                    }
-                }
-            }
-        });
         stage.addView(readerList, new FrameLayout.LayoutParams(-1, -1));
         rtlPageBox = new FrameLayout(act);
         rtlPageView = new ImageView(act); rtlPageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -362,7 +294,7 @@ public class AlbumScreen {
         readerRoot.addView(flashHeart, new FrameLayout.LayoutParams(-1, -1));
         FrameLayout.LayoutParams hlp_wt = new FrameLayout.LayoutParams(UiKit.dp(act, 30), UiKit.dp(act, 54), Gravity.TOP | Gravity.END);
         hlp_wt.rightMargin = UiKit.dp(act, 4);
-        readerRoot.addView(wtHandle_wt, hlp_wt);
+        
         zoomBox.addView(stage, new FrameLayout.LayoutParams(-1, -1));
         readerRoot.addView(zoomBox, new FrameLayout.LayoutParams(-1, -1));
         readerHeader = new LinearLayout(act); readerHeader.setGravity(Gravity.CENTER_VERTICAL);
@@ -808,7 +740,7 @@ public class AlbumScreen {
                     return false;
                 }
                 int a = ev.getActionMasked();
-                if (a == MotionEvent.ACTION_DOWN) lastY = ev.getY();
+                if (a == MotionEvent.ACTION_DOWN) { pendingWtTarget = -1; lastY = ev.getY(); }
                 else if (a == MotionEvent.ACTION_MOVE) {
                     float dy = ev.getY() - lastY;
                     if (dy < -UiKit.dp(act, 12) && !hidden[0]) { hidden[0] = true; hdr.animate().translationY(-hdr.getHeight()).setDuration(180).start(); }
@@ -997,17 +929,7 @@ public class AlbumScreen {
         public Object getItem(int i) { return pages.get(i); }
         public long getItemId(int i) { return i; }
         public View getView(int pos, View cv, ViewGroup p) {
-            if (pendingWtTarget > 0 && pos == 0 && readerList != null) {
-                final int jumpTo = pendingWtTarget;
-                final int topOff = UiKit.getTopInset(act) + UiKit.dp(act, 46);
-                readerList.post(() -> {
-                    if (readerList != null && !rtlMode && pendingWtTarget == jumpTo) {
-                        readerList.setSelectionFromTop(jumpTo, topOff);
-                        curPage = jumpTo;
-                        if (readerCounter != null) readerCounter.setText((jumpTo + 1) + " / " + pages.size());
-                    }
-                });
-            }
+            
             FrameLayout cell; ImageView iv; TextView num;
             if (cv == null) {
                 cell = new FrameLayout(act); cell.setBackground(UiKit.boxBg(0x66181818, 0x22FFFFFF, 1, UiKit.dp(act, 4))); cell.setClipToOutline(true);
@@ -1046,7 +968,17 @@ public class AlbumScreen {
         public int getCount() { return pages.size(); }
         public Object getItem(int i) { return pages.get(i); }
         public long getItemId(int i) { return i; }
-        public View getView(int pos, View cv, ViewGroup p) {
+        public View getView(int pos, View cv, ViewGroup p) {if (pendingWtTarget > 0 && pos == 0 && readerList != null) {
+                final int jumpTo = pendingWtTarget;
+                final int topOff = UiKit.getTopInset(act) + UiKit.dp(act, 46);
+                readerList.post(() -> {
+                    if (readerList != null && !rtlMode && pendingWtTarget == jumpTo) {
+                        readerList.setSelectionFromTop(jumpTo, topOff);
+                        curPage = jumpTo;
+                        if (readerCounter != null) readerCounter.setText((jumpTo + 1) + " / " + pages.size());
+                    }
+                });
+            }
             int sw = screenW();
             FrameLayout row; ImageView iv; UiKit.TablerIconView hb;
             if (cv instanceof FrameLayout) {
