@@ -383,9 +383,9 @@ public class UiKit {
                 c.restore();
             } else if(type == INFO){
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
-            c.drawCircle(12 * s, 12 * s, 8.5f * s, p);
-            c.drawLine(12 * s, 11 * s, 12 * s, 16 * s, p);
-            c.drawCircle(12 * s, 8 * s, 0.7f * s, p);
+            c.drawCircle(12 * s, 12 * s, (8.5f + 1.6f * pulse) * s, p);
+            c.drawLine(12 * s, (11f + 0.6f * pulse) * s, 12 * s, 16 * s, p);
+            c.drawCircle(12 * s, (8f - 1.8f * pulse) * s, (0.8f + 0.5f * pulse) * s, p);
         }else if(type == TRASH){
                 float lidAng = (animStart > 0L) ? (-36f * (float) Math.sin(animT * Math.PI)) : 0f;
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
@@ -614,7 +614,7 @@ public class UiKit {
     public static void applyGlobalPressAnim(View root) {
         if (root == null) return;
         String cls = root.getClass().getName();
-        if (cls.contains("TileView") || cls.contains("ZoomLayout") || cls.contains("SwipeDeckView") || cls.contains("MorphIconSwitch") || cls.contains("SquareCheckView")) return;
+        if (cls.contains("TileView") || cls.contains("ZoomLayout") || cls.contains("SwipeDeckView") || cls.contains("MorphIconSwitch") || cls.contains("SquareCheckView") || cls.contains("TablerIconView")) return;
         if (root instanceof android.widget.AdapterView || root instanceof android.widget.ScrollView || root instanceof android.widget.EditText) {
             if (root instanceof android.view.ViewGroup) {
                 android.view.ViewGroup vg = (android.view.ViewGroup) root;

@@ -1,4 +1,5 @@
 package ru.hen.tai.ui;
+
 import android.graphics.*;
 import android.os.*;
 import android.util.LruCache;
@@ -10,13 +11,23 @@ public class CoverLoader {
     public static boolean use32Bit = true;
     public static void clearMem() { cache.evictAll(); }
     private static final LruCache<String, Bitmap> cache;
-    private static final ExecutorService pool = Executors.newFixedThreadPool(4);
+    private static final ExecutorService pool = new ThreadPoolExecutor(
+        2, 2, 0L, TimeUnit.MILLISECONDS,
+        new LinkedBlockingDeque<Runnable>() {
+            @Override public boolean offer(Runnable r) { return super.offerFirst(r); }
+        },
+        r -> {
+            Thread t = new Thread(r, "CoverLoader");
+            t.setPriority(Thread.NORM_PRIORITY - 1);
+            return t;
+        }
+    );
     private static final Handler ui = new Handler(Looper.getMainLooper());
     public static final ColorMatrixColorFilter CONTRAST = new ColorMatrixColorFilter(new ColorMatrix(new float[]{1.08f,0,0,0,-8f, 0,1.08f,0,0,-8f, 0,0,1.08f,0,-8f, 0,0,0,1,0}));
 
     static {
         int maxMem = (int)(Runtime.getRuntime().maxMemory() / 1024);
-        cache = new LruCache<String, Bitmap>(Math.min(maxMem / 4, 65536)) {
+        cache = new LruCache<String, Bitmap>(Math.min(maxMem / 2, 131072)) {
             @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount() / 1024; }
         };
     }
@@ -66,30 +77,30 @@ public class CoverLoader {
                     java.util.zip.ZipEntry ze = zf.getEntry(entry);
                     if (ze == null) return null;
                     if (entry.toLowerCase().endsWith(".avif") && AvifNative.isAvailable()) {
-                        try (java.io.InputStream is = zf.getInputStream(ze)) { return AvifNative.decodeStream(is, 540); }
+                        try (java.io.InputStream is = zf.getInputStream(ze)) { return AvifNative.decodeStream(is, 320); }
                     }
                     BitmapFactory.Options o = new BitmapFactory.Options();
                     o.inJustDecodeBounds = true;
                     try (java.io.InputStream is1 = zf.getInputStream(ze)) { BitmapFactory.decodeStream(is1, null, o); }
                     int s = 1;
-                    while ((o.outWidth / s) > 640 || (o.outHeight / s) > 960) s *= 2;
+                    while ((o.outWidth / s) > 340 || (o.outHeight / s) > 510) s *= 2;
                     o.inJustDecodeBounds = false; o.inSampleSize = s;
-                    o.inPreferredConfig = use32Bit ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
+                    o.inPreferredConfig = Bitmap.Config.RGB_565;
                     try (java.io.InputStream is2 = zf.getInputStream(ze)) { return BitmapFactory.decodeStream(is2, null, o); }
                 }
             }
             String p = u.startsWith("file://") ? u.substring(7) : u;
             int q = p.indexOf('?'); if (q != -1) p = p.substring(0, q);
             File f = new File(p); if (!f.exists()) return null;
-            if (f.getName().toLowerCase().endsWith(".avif") && AvifNative.isAvailable()) return AvifNative.decodeFile(f, 540);
+            if (f.getName().toLowerCase().endsWith(".avif") && AvifNative.isAvailable()) return AvifNative.decodeFile(f, 320);
             BitmapFactory.Options o = new BitmapFactory.Options();
             o.inJustDecodeBounds = true;
             BitmapFactory.decodeFile(f.getAbsolutePath(), o);
             int s = 1;
-            while ((o.outWidth / s) > 640 || (o.outHeight / s) > 960) s *= 2;
+            while ((o.outWidth / s) > 340 || (o.outHeight / s) > 510) s *= 2;
             o.inJustDecodeBounds = false;
             o.inSampleSize = s;
-            o.inPreferredConfig = use32Bit ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
+            o.inPreferredConfig = Bitmap.Config.RGB_565;
             return BitmapFactory.decodeFile(f.getAbsolutePath(), o);
         } catch (Exception e) { return null; }
     }

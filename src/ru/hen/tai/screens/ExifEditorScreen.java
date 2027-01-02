@@ -36,7 +36,7 @@ public class ExifEditorScreen {
                 && (file.getName().toLowerCase().endsWith(".jpg") || file.getName().toLowerCase().endsWith(".jpeg") || file.getName().toLowerCase().endsWith(".webp")));
 
         final SharedPreferences sp = ctx.getSharedPreferences("ExifNotesPrefs", Context.MODE_PRIVATE);
-        final String noteKey = (file != null ? file.getAbsolutePath() : "") + (cbzEntry != null ? ("::" + cbzEntry) : "");
+        final String noteKey = (file != null ? file.getName() : "") + (cbzEntry != null ? ("::" + cbzEntry) : "");
 
         String initDesc = sp.getString(noteKey + "_desc", "");
         String initArtist = sp.getString(noteKey + "_artist", "");
@@ -73,11 +73,11 @@ public class ExifEditorScreen {
                         }
                     }
                     String d = ex.getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION);
-                    if (d != null && !d.trim().isEmpty()) initDesc = d.trim();
+                    if (initDesc.isEmpty() && d != null && !d.trim().isEmpty() && !d.contains("??")) initDesc = d.trim();
                     String a = ex.getAttribute(ExifInterface.TAG_ARTIST);
-                    if (a != null && !a.trim().isEmpty()) initArtist = a.trim();
+                    if (initArtist.isEmpty() && a != null && !a.trim().isEmpty() && !a.contains("??")) initArtist = a.trim();
                     String c = ex.getAttribute(ExifInterface.TAG_USER_COMMENT);
-                    if (c != null && !c.trim().isEmpty()) initComment = c.trim();
+                    if (initComment.isEmpty() && c != null && !c.trim().isEmpty() && !c.contains("??")) initComment = c.trim();
                 } catch (Exception ignored) {}
             } else {
                 infoSb.append("• Источник: внутри архива CBZ (").append(cbzEntry).append(")\n");
@@ -134,8 +134,9 @@ public class ExifEditorScreen {
             String d = eDesc.getText().toString().trim();
             String a = eArtist.getText().toString().trim();
             String cm = eComment.getText().toString().trim();
-            sp.edit().putString(noteKey + "_desc", d).putString(noteKey + "_artist", a).putString(noteKey + "_comment", cm).apply();
-            if (canWriteFile) {
+            sp.edit().putString(noteKey + "_desc", d).putString(noteKey + "_artist", a).putString(noteKey + "_comment", cm).commit();
+            boolean isAscii = (d + a + cm).matches("\\A\\p{ASCII}*\\z");
+            if (canWriteFile && isAscii) {
                 try {
                     ExifInterface ex = new ExifInterface(file.getAbsolutePath());
                     ex.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, d);
@@ -144,10 +145,24 @@ public class ExifEditorScreen {
                     ex.saveAttributes();
                     UiKit.toast(ctx, "EXIF сохранён в файл");
                 } catch (Exception e) {
-                    UiKit.toast(ctx, "Сохранено в базу (ошибка записи файла)");
+                    UiKit.toast(ctx, "Метаданные сохранены");
                 }
             } else {
-                UiKit.toast(ctx, "Метаданные сохранены");
+                if (canWriteFile) {
+                    try {
+                        ExifInterface ex = new ExifInterface(file.getAbsolutePath());
+                        String od = ex.getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION);
+                        String oa = ex.getAttribute(ExifInterface.TAG_ARTIST);
+                        String oc = ex.getAttribute(ExifInterface.TAG_USER_COMMENT);
+                        if ((od != null && od.contains("??")) || (oa != null && oa.contains("??")) || (oc != null && oc.contains("??"))) {
+                            if (od != null && od.contains("??")) ex.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, "");
+                            if (oa != null && oa.contains("??")) ex.setAttribute(ExifInterface.TAG_ARTIST, "");
+                            if (oc != null && oc.contains("??")) ex.setAttribute(ExifInterface.TAG_USER_COMMENT, "");
+                            ex.saveAttributes();
+                        }
+                    } catch (Exception ignored) {}
+                }
+                UiKit.toast(ctx, "Метаданные сохранены (UTF-8)");
             }
             dlg.dismiss();
         });
