@@ -457,6 +457,7 @@ public class AlbumScreen {
         if (zoomBox != null) zoomBox.resetZoom();
         if (rtlMode) { readerList.setVisibility(View.GONE); rtlPageBox.setVisibility(View.VISIBLE); showRtlPage(curPage); }
         else { rtlPageBox.setVisibility(View.GONE); if (rtlNextBox != null) rtlNextBox.setVisibility(View.GONE); if (rtlFavBadge != null) rtlFavBadge.setVisibility(View.GONE); readerList.setVisibility(View.VISIBLE);
+            readerList.setAdapter(readerAdp);
             final int tp = curPage, to = UiKit.getTopInset(act) + UiKit.dp(act, 46);
             pendingWtTarget = tp > 0 ? tp : -1;
             readerList.setSelectionFromTop(tp, to);
@@ -996,6 +997,17 @@ public class AlbumScreen {
         public Object getItem(int i) { return pages.get(i); }
         public long getItemId(int i) { return i; }
         public View getView(int pos, View cv, ViewGroup p) {
+            if (pendingWtTarget > 0 && pos == 0 && readerList != null) {
+                final int jumpTo = pendingWtTarget;
+                final int topOff = UiKit.getTopInset(act) + UiKit.dp(act, 46);
+                readerList.post(() -> {
+                    if (readerList != null && !rtlMode && pendingWtTarget == jumpTo) {
+                        readerList.setSelectionFromTop(jumpTo, topOff);
+                        curPage = jumpTo;
+                        if (readerCounter != null) readerCounter.setText((jumpTo + 1) + " / " + pages.size());
+                    }
+                });
+            }
             FrameLayout cell; ImageView iv; TextView num;
             if (cv == null) {
                 cell = new FrameLayout(act); cell.setBackground(UiKit.boxBg(0x66181818, 0x22FFFFFF, 1, UiKit.dp(act, 4))); cell.setClipToOutline(true);
