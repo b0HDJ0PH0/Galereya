@@ -823,7 +823,7 @@ public class AlbumScreen {
         for (File f : fs) { long l = f.length(); if (f.delete()) tot -= l; if (tot <= 100L * 1024L * 1024L) break; }
     }
     private void loadPageAsync(final PageItem item, final int tw, final ImageView iv, final boolean fw) {
-        final String key = (item.entryName != null ? item.entryName : item.file.getAbsolutePath()) + "_" + tw + (fw && cropBorders ? "_c" : "");
+        final String key = (item.entryName != null ? item.entryName : item.file.getAbsolutePath()) + "_" + tw + (cropBorders ? "_c" : "");
         iv.setTag(key);
         Bitmap c = memCache.get(key);
         if (c != null) { applyBitmap(iv, c, fw); if (iv == rtlPageView) updateRtlBadgePosition(); else if (iv == rtlNextView && preparedNextIdx >= 0) positionBadgeFor(rtlNextView, rtlNextBadge, preparedNextIdx); return; }
@@ -840,7 +840,7 @@ public class AlbumScreen {
                     } else {
                         tmp = AvifNative.decodeFile(item.file, tw);
                     }
-                    if (tmp != null && fw && cropBorders) tmp = autoCropBitmap(tmp);
+                    if (tmp != null && cropBorders) tmp = autoCropBitmap(tmp);
                     final Bitmap bmp = tmp;
                     if (bmp != null) {
                         memCache.put(key, bmp);
@@ -875,7 +875,7 @@ public class AlbumScreen {
                 o.inJustDecodeBounds = false; o.inSampleSize = s; o.inPreferredConfig = CoverLoader.use32Bit ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
                 Bitmap tmp = (item.entryName != null && cbzZip != null) ? decodeZip(item.entryName, o) : BitmapFactory.decodeFile(item.file.getAbsolutePath(), o);
                 if (tmp == null && s > 1) { o.inSampleSize = 1; tmp = (item.entryName != null && cbzZip != null) ? decodeZip(item.entryName, o) : BitmapFactory.decodeFile(item.file.getAbsolutePath(), o); }
-                if (tmp != null && fw && cropBorders) tmp = autoCropBitmap(tmp);
+                if (tmp != null && cropBorders) tmp = autoCropBitmap(tmp);
                 final Bitmap bmp = tmp;
                 if (bmp != null) { memCache.put(key, bmp); ui.post(() -> { if (key.equals(iv.getTag())) applyBitmap(iv, bmp, fw); }); }
             } catch (Exception ignored) {}
