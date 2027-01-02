@@ -648,8 +648,8 @@ public class UiKit {
     private static Bitmap bakeLucideHandBitmap(Context ctx, int szPx, boolean grabbed) {
         Bitmap bmp = Bitmap.createBitmap(szPx, szPx, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bmp);
-        float pad = szPx * 0.12f, sc = (szPx - pad * 2f) / 24f;
-        c.save(); c.translate(pad, pad); c.scale(sc, sc);
+        float pad = szPx * 0.10f, sc = (szPx - pad * 2f) / 24f;
+        c.save(); c.translate(pad + szPx * 0.08f, pad); c.scale(sc, sc);
 
         Path path = new Path();
         if (!grabbed) {
@@ -708,7 +708,7 @@ public class UiKit {
         listView.setScrollBarSize(0);
         listView.setFastScrollEnabled(false);
         final Context ctx = container.getContext();
-        final int sz = dp(ctx, 88);
+        final int sz = dp(ctx, 58);
         final Bitmap bmpNormal = bakeLucideHandBitmap(ctx, sz, false);
         final Bitmap bmpGrab = bakeLucideHandBitmap(ctx, sz, true);
         final android.widget.ImageView handle = new android.widget.ImageView(ctx);
@@ -716,7 +716,7 @@ public class UiKit {
         handle.setAlpha(0f);
         handle.setVisibility(View.GONE);
         android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(sz, sz, android.view.Gravity.TOP | android.view.Gravity.END);
-        lp.rightMargin = dp(ctx, 6);
+        lp.rightMargin = 0;
         container.addView(handle, lp);
 
         final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());

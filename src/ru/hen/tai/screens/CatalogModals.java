@@ -200,6 +200,28 @@ public class CatalogModals {
             }
         });
 
+        int catTaps = CatFacts.getTapCount(ctx);
+        boolean debugUnlocked = prefs.getBoolean("debug_unlocked", false);
+        if (catTaps > 0 || debugUnlocked) {
+            LinearLayout extraRow = new LinearLayout(ctx);
+            LinearLayout.LayoutParams exLp = new LinearLayout.LayoutParams(-1, -2);
+            exLp.bottomMargin = UiKit.dp(ctx, 10);
+            if (catTaps > 0) {
+                TextView catBtn = UiKit.button(ctx, "🐱 Тапнул кота (" + catTaps + ")", 1);
+                catBtn.setTextColor(ThemeManager.get().accent);
+                catBtn.setOnClickListener(v -> CatFacts.showFactsDialog(ctx));
+                extraRow.addView(catBtn, new LinearLayout.LayoutParams(0, -2, 1f));
+            }
+            if (debugUnlocked) {
+                TextView dbgBtn = UiKit.button(ctx, "Дебаг", 2);
+                dbgBtn.setTextColor(0xFFFFB74D);
+                dbgBtn.setOnClickListener(v -> { dlg.dismiss(); showDebugModal(ctx); });
+                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(0, -2, 0.8f);
+                if (catTaps > 0) dlp.leftMargin = UiKit.dp(ctx, 8);
+                extraRow.addView(dbgBtn, dlp);
+            }
+            box.addView(extraRow, exLp);
+        }
         LinearLayout btns = new LinearLayout(ctx);
         TextView bCancel = actionBtn(ctx, "Отмена", 0xFF333333, 0xFFCCCCCC);
         bCancel.setOnClickListener(v -> dlg.dismiss());
@@ -549,6 +571,52 @@ public class CatalogModals {
             }
         });
     }
+        private static void showDebugModal(final Context ctx) {
+        final Dialog dlg = new Dialog(ctx);
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        if (dlg.getWindow() != null) dlg.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        LinearLayout box = makeBox(ctx);
+        box.addView(makeTitle(ctx, "Дебаг-меню", 0xFFFFB74D));
+        final android.content.SharedPreferences sp = ctx.getSharedPreferences("ComicPrefs", Context.MODE_PRIVATE);
+
+        LinearLayout rowCat = new LinearLayout(ctx);
+        rowCat.setGravity(Gravity.CENTER_VERTICAL);
+        rowCat.setBackground(UiKit.boxBg(0xFF141414, 0xFF333333, 1, UiKit.dp(ctx, 6)));
+        int p10 = UiKit.dp(ctx, 10);
+        rowCat.setPadding(p10, p10, p10, p10);
+        TextView tCat = UiKit.bodyText(ctx, "Тест: Тапни кота (раз в 30 сек)");
+        rowCat.addView(tCat, new LinearLayout.LayoutParams(0, -2, 1f));
+        MorphIconSwitch swCat = new MorphIconSwitch(ctx);
+        swCat.setChecked(sp.getBoolean("debug_cat_30s", false));
+        swCat.setOnCheckedChangeListener((v, ch) -> {
+            sp.edit().putBoolean("debug_cat_30s", ch).putLong("cat_usage_ms", ch ? 28000L : 0L).apply();
+            UiKit.toast(ctx, ch ? "Тест включён: кот выглянет через ~2 сек и далее каждые 30 сек" : "Обычный режим (раз в 1 час)");
+        });
+        rowCat.addView(swCat, new LinearLayout.LayoutParams(UiKit.dp(ctx, 54), UiKit.dp(ctx, 28)));
+        LinearLayout.LayoutParams rcLp = new LinearLayout.LayoutParams(-1, -2);
+        rcLp.bottomMargin = UiKit.dp(ctx, 10);
+        box.addView(rowCat, rcLp);
+
+        TextView bHide = UiKit.button(ctx, "Скрыть меню Дебаг", 3);
+        bHide.setOnClickListener(v -> {
+            sp.edit().putBoolean("debug_unlocked", false).putBoolean("debug_cat_30s", false).apply();
+            dlg.dismiss();
+            UiKit.toast(ctx, "Меню Дебаг скрыто");
+        });
+        LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(-1, -2);
+        hLp.bottomMargin = UiKit.dp(ctx, 8);
+        box.addView(bHide, hLp);
+
+        TextView bClose = UiKit.button(ctx, "Закрыть", 2);
+        bClose.setOnClickListener(v -> dlg.dismiss());
+        box.addView(bClose);
+
+        UiKit.applyGlobalPressAnim(box);
+        dlg.setContentView(box);
+        if (dlg.getWindow() != null) dlg.getWindow().setLayout((int)(ctx.getResources().getDisplayMetrics().widthPixels * 0.88f), -2);
+        dlg.show();
+    }
+
     public static TextView tagChip(Context ctx, String label, String type, boolean active, boolean bold) {
         TextView tv = new TextView(ctx); tv.setText(label); tv.setTextSize(12f);
         int stroke = "w".equals(type) ? 0xFF7986CB : ("p".equals(type) ? 0xFF81C784 : 0xFF555555);

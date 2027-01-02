@@ -39,6 +39,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
     private ComicItem activeSubGroup;
     private List<ComicItem> activeSubChildren;
     private CatScanOverlay catOverlay;
+    private CatPeekManager catPeek;
     private AlbumScreen activeAlbum;
     private ExternalViewerScreen extViewer;
     private long lastBackPressMs = 0L;
@@ -104,6 +105,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         });
         if (handleExternalViewIntent()) { setContentView(deck); return; }
         deck.push(buildMainScreen(), false);
+        catPeek = new CatPeekManager(this, deck);
         setContentView(deck);
         List<ComicItem> cached = repo.loadCache();
         applyLoadedData(cached);
@@ -177,7 +179,18 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         refBtn.setOnClickListener(v -> startRescan()); row1.addView(refBtn, marginLeft(p5));
 
         FrameLayout setBtn = iconButton(new UiKit.TablerIconView(this, UiKit.TablerIconView.SETTINGS));
-        setBtn.setOnClickListener(v -> CatalogModals.showSettings(this, repo, allTags, this)); row1.addView(setBtn, marginLeft(p5));
+        setBtn.setOnClickListener(v -> CatalogModals.showSettings(this, repo, allTags, this));
+        final Runnable unlockDebug = () -> {
+            UiKit.softVibrate(this);
+            getSharedPreferences("ComicPrefs", MODE_PRIVATE).edit().putBoolean("debug_unlocked", true).apply();
+            UiKit.toast(this, "Меню Дебаг разблокировано в Настройках");
+        };
+        setBtn.setOnTouchListener((v, ev) -> {
+            int ac = ev.getActionMasked();
+            if (ac == MotionEvent.ACTION_DOWN) v.postDelayed(unlockDebug, 2000L);
+            else if (ac == MotionEvent.ACTION_UP || ac == MotionEvent.ACTION_CANCEL) v.removeCallbacks(unlockDebug);
+            return false;
+        }); row1.addView(setBtn, marginLeft(p5));
         topPanel.addView(row1);
         LinearLayout row2 = new LinearLayout(this); row2.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams r2lp = new LinearLayout.LayoutParams(-1, -2); r2lp.topMargin = UiKit.dp(this, 7);
