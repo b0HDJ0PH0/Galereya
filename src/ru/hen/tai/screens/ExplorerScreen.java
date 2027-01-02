@@ -49,7 +49,88 @@ public class ExplorerScreen {
         this.highlightFolders = sp.getBoolean("explorer_highlight_folders", false);
         this.sortMode = sp.getString("explorer_sort", "name_asc");
 
-        root = new FrameLayout(act);
+        root = new FrameLayout(act) {
+            float sx = 0f, sy = 0f, startTx = 0f;
+            int dragSide = 0; // 0 = нет, 1 = левая шторка, 2 = правая шторка
+            @Override public boolean onInterceptTouchEvent(MotionEvent ev) {
+                if (ev.getPointerCount() > 1) return false;
+                int ac = ev.getActionMasked();
+                int edge = UiKit.dp(act, 28);
+                int w = getWidth();
+                if (ac == MotionEvent.ACTION_DOWN) {
+                    sx = ev.getRawX(); sy = ev.getRawY(); dragSide = 0;
+                    boolean lVis = leftScroll.getVisibility() == View.VISIBLE;
+                    boolean rVis = rightScroll.getVisibility() == View.VISIBLE;
+                    if (!lVis && !rVis) {
+                        if (sx <= edge) dragSide = 1;
+                        else if (sx >= w - edge) dragSide = 2;
+                    } else if (lVis) {
+                        dragSide = 1;
+                    } else if (rVis) {
+                        dragSide = 2;
+                    }
+                } else if (ac == MotionEvent.ACTION_MOVE && dragSide != 0) {
+                    float dx = ev.getRawX() - sx, dy = ev.getRawY() - sy;
+                    int slop = UiKit.dp(act, 14);
+                    if (Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.25f) {
+                        boolean lVis = leftScroll.getVisibility() == View.VISIBLE;
+                        boolean rVis = rightScroll.getVisibility() == View.VISIBLE;
+                        if (dragSide == 1 && !lVis && dx > 0) {
+                            int dw = leftScroll.getLayoutParams().width;
+                            leftScroll.setVisibility(View.VISIBLE); leftScroll.bringToFront();
+                            scrim.setVisibility(View.VISIBLE); startTx = -dw;
+                            return true;
+                        }
+                        if (dragSide == 2 && !rVis && dx < 0) {
+                            buildRightDrawer();
+                            int dw = rightScroll.getLayoutParams().width;
+                            rightScroll.setVisibility(View.VISIBLE); rightScroll.bringToFront();
+                            scrim.setVisibility(View.VISIBLE); startTx = dw;
+                            return true;
+                        }
+                        if (dragSide == 1 && lVis && dx < 0) { startTx = leftScroll.getTranslationX(); return true; }
+                        if (dragSide == 2 && rVis && dx > 0) { startTx = rightScroll.getTranslationX(); return true; }
+                    }
+                }
+                return super.onInterceptTouchEvent(ev);
+            }
+            @Override public boolean onTouchEvent(MotionEvent ev) {
+                if (dragSide != 0) {
+                    int ac = ev.getActionMasked();
+                    float dx = ev.getRawX() - sx;
+                    if (dragSide == 1) {
+                        int dw = leftScroll.getLayoutParams().width;
+                        if (ac == MotionEvent.ACTION_MOVE) {
+                            float tx = Math.max(-dw, Math.min(0f, startTx + dx));
+                            leftScroll.setTranslationX(tx);
+                            scrim.setAlpha(1f - Math.abs(tx) / Math.max(1f, dw));
+                            return true;
+                        } else if (ac == MotionEvent.ACTION_UP || ac == MotionEvent.ACTION_CANCEL) {
+                            float tx = leftScroll.getTranslationX();
+                            dragSide = 0;
+                            if (tx > -dw * 0.55f) openLeftDrawer();
+                            else closeDrawers();
+                            return true;
+                        }
+                    } else if (dragSide == 2) {
+                        int dw = rightScroll.getLayoutParams().width;
+                        if (ac == MotionEvent.ACTION_MOVE) {
+                            float tx = Math.max(0f, Math.min(dw, startTx + dx));
+                            rightScroll.setTranslationX(tx);
+                            scrim.setAlpha(1f - Math.abs(tx) / Math.max(1f, dw));
+                            return true;
+                        } else if (ac == MotionEvent.ACTION_UP || ac == MotionEvent.ACTION_CANCEL) {
+                            float tx = rightScroll.getTranslationX();
+                            dragSide = 0;
+                            if (tx < dw * 0.55f) openRightDrawer();
+                            else closeDrawers();
+                            return true;
+                        }
+                    }
+                }
+                return super.onTouchEvent(ev);
+            }
+        };
         root.setBackgroundColor(Color.TRANSPARENT);
 
         int topIn = UiKit.getTopInset(act), hh = UiKit.dp(act, 46) + topIn;
@@ -481,21 +562,25 @@ public class ExplorerScreen {
     }
 
     private void openLeftDrawer() {
-        scrim.setVisibility(View.VISIBLE); scrim.setAlpha(0f); scrim.animate().alpha(1f).setDuration(180).start();
-        leftScroll.setVisibility(View.VISIBLE); leftScroll.bringToFront(); leftScroll.animate().translationX(0f).setDuration(200).start();
+        scrim.setVisibility(View.VISIBLE);
+        scrim.animate().cancel(); scrim.animate().alpha(1f).setDuration(220).start();
+        leftScroll.setVisibility(View.VISIBLE); leftScroll.bringToFront();
+        leftScroll.animate().cancel(); leftScroll.animate().translationX(0f).setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).setDuration(240).start();
     }
 
     private void openRightDrawer() {
-        buildRightDrawer();
-        scrim.setVisibility(View.VISIBLE); scrim.setAlpha(0f); scrim.animate().alpha(1f).setDuration(180).start();
-        rightScroll.setVisibility(View.VISIBLE); rightScroll.bringToFront(); rightScroll.animate().translationX(0f).setDuration(200).start();
+        if (rightScroll.getVisibility() != View.VISIBLE) buildRightDrawer();
+        scrim.setVisibility(View.VISIBLE);
+        scrim.animate().cancel(); scrim.animate().alpha(1f).setDuration(220).start();
+        rightScroll.setVisibility(View.VISIBLE); rightScroll.bringToFront();
+        rightScroll.animate().cancel(); rightScroll.animate().translationX(0f).setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).setDuration(240).start();
     }
 
     private void closeDrawers() {
-        int dw = leftDrawer.getWidth() > 0 ? leftDrawer.getWidth() : act.getResources().getDisplayMetrics().widthPixels;
-        scrim.animate().alpha(0f).setDuration(160).withEndAction(() -> scrim.setVisibility(View.GONE)).start();
-        leftScroll.animate().translationX(-dw).setDuration(180).withEndAction(() -> leftScroll.setVisibility(View.GONE)).start();
-        rightScroll.animate().translationX(dw).setDuration(180).withEndAction(() -> rightScroll.setVisibility(View.GONE)).start();
+        int dw = leftScroll.getLayoutParams().width;
+        scrim.animate().cancel(); scrim.animate().alpha(0f).setDuration(200).withEndAction(() -> scrim.setVisibility(View.GONE)).start();
+        leftScroll.animate().cancel(); leftScroll.animate().translationX(-dw).setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f)).setDuration(220).withEndAction(() -> leftScroll.setVisibility(View.GONE)).start();
+        rightScroll.animate().cancel(); rightScroll.animate().translationX(dw).setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f)).setDuration(220).withEndAction(() -> rightScroll.setVisibility(View.GONE)).start();
     }
 
     public boolean handleBack() {
