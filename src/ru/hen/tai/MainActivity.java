@@ -608,7 +608,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         if (activeAlbum != null) { activeAlbum.cleanup(); activeAlbum = null; }
         if (item.sepBefore) {
             File target = new File(item.parentPath);
-            String albPath = target.isFile() ? target.getAbsolutePath() : (target.getParentFile() != null ? target.getParentFile().getAbsolutePath() : item.parentPath);
+            boolean isCbzFile = target.isFile() && target.getName().toLowerCase().endsWith(".cbz"); String albPath = isCbzFile ? target.getAbsolutePath() : (target.getParentFile() != null ? target.getParentFile().getAbsolutePath() : item.parentPath);
             String albTitle = new File(albPath).getName();
             activeAlbum = new AlbumScreen(this, repo, deck, albPath, albTitle, item.folder, favSet, this::onDataChanged);
             activeAlbum.open(true);

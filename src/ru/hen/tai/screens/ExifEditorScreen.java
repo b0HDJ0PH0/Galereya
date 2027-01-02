@@ -32,7 +32,7 @@ public class ExifEditorScreen {
         sub.setPadding(0, 0, 0, UiKit.dp(ctx, 8));
         box.addView(sub);
 
-        final boolean canWriteFile = (file != null && cbzEntry == null && file.exists() && file.canWrite()
+        final boolean canWriteFile = (file != null && cbzEntry == null && file.exists()
                 && (file.getName().toLowerCase().endsWith(".jpg") || file.getName().toLowerCase().endsWith(".jpeg") || file.getName().toLowerCase().endsWith(".webp")));
 
         final SharedPreferences sp = ctx.getSharedPreferences("ExifNotesPrefs", Context.MODE_PRIVATE);
@@ -129,43 +129,9 @@ public class ExifEditorScreen {
         LinearLayout btns = new LinearLayout(ctx);
         TextView bCancel = UiKit.button(ctx, "Отмена", 2);
         bCancel.setOnClickListener(v -> dlg.dismiss());
-        TextView bSave = UiKit.button(ctx, "Сохранить", 0);
-        bSave.setOnClickListener(v -> {
-            String d = eDesc.getText().toString().trim();
-            String a = eArtist.getText().toString().trim();
-            String cm = eComment.getText().toString().trim();
-            sp.edit().putString(noteKey + "_desc", d).putString(noteKey + "_artist", a).putString(noteKey + "_comment", cm).commit();
-            boolean isAscii = (d + a + cm).matches("\\A\\p{ASCII}*\\z");
-            if (canWriteFile && isAscii) {
-                try {
-                    ExifInterface ex = new ExifInterface(file.getAbsolutePath());
-                    ex.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, d);
-                    ex.setAttribute(ExifInterface.TAG_ARTIST, a);
-                    ex.setAttribute(ExifInterface.TAG_USER_COMMENT, cm);
-                    ex.saveAttributes();
-                    UiKit.toast(ctx, "EXIF сохранён в файл");
-                } catch (Exception e) {
-                    UiKit.toast(ctx, "Метаданные сохранены");
-                }
-            } else {
-                if (canWriteFile) {
-                    try {
-                        ExifInterface ex = new ExifInterface(file.getAbsolutePath());
-                        String od = ex.getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION);
-                        String oa = ex.getAttribute(ExifInterface.TAG_ARTIST);
-                        String oc = ex.getAttribute(ExifInterface.TAG_USER_COMMENT);
-                        if ((od != null && od.contains("??")) || (oa != null && oa.contains("??")) || (oc != null && oc.contains("??"))) {
-                            if (od != null && od.contains("??")) ex.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, "");
-                            if (oa != null && oa.contains("??")) ex.setAttribute(ExifInterface.TAG_ARTIST, "");
-                            if (oc != null && oc.contains("??")) ex.setAttribute(ExifInterface.TAG_USER_COMMENT, "");
-                            ex.saveAttributes();
-                        }
-                    } catch (Exception ignored) {}
-                }
-                UiKit.toast(ctx, "Метаданные сохранены (UTF-8)");
-            }
-            dlg.dismiss();
-        });
+        TextView bSave = UiKit.button(ctx, "Сохранить", 2);
+        bSave.setTextColor(0xFF777777);
+        bSave.setOnClickListener(v -> UiKit.toast(ctx, "Запись EXIF в разработке"));
         btns.addView(bCancel, new LinearLayout.LayoutParams(0, -2, 1f));
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, -2, 1f);
         slp.leftMargin = UiKit.dp(ctx, 8);

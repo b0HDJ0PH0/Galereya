@@ -357,6 +357,7 @@ public class AlbumScreen {
             if (onAlbumUpdated != null) onAlbumUpdated.run();
             Toast.makeText(act, isAlbumFav ? "Добавлено в избранное" : "Убрано из избранного", Toast.LENGTH_SHORT).show();
         });
+        if (act instanceof ru.hen.tai.ExternalViewActivity) heartIc.setVisibility(View.GONE);
         readerHeader.addView(heartIc, new LinearLayout.LayoutParams(bsz, bsz));
         readerCounter = new TextView(act); readerCounter.setText((curPage + 1) + " / " + pages.size()); readerCounter.setTextColor(0xFFBBBBBB); readerCounter.setTextSize(12f); readerCounter.setPadding(UiKit.dp(act, 6), 0, UiKit.dp(act, 4), 0);
         readerHeader.addView(readerCounter); readerRoot.addView(readerHeader, new FrameLayout.LayoutParams(-1, hh));

@@ -233,6 +233,26 @@ public class CatalogModals {
             }
         });
 
+        LinearLayout rowCache = new LinearLayout(ctx);
+        rowCache.setGravity(Gravity.CENTER_VERTICAL);
+        rowCache.setBackground(UiKit.boxBg(0xFF141414, 0xFF333333, 1, UiKit.dp(ctx, 6)));
+        int pc = UiKit.dp(ctx, 10);
+        rowCache.setPadding(pc, pc, pc, pc);
+        final TextView tvCache = UiKit.bodyText(ctx, prefs.getBoolean("nj_disk_cache", false) ? "Кэш обложек: В телефоне (Диск)" : "Кэш обложек: В памяти (LRU)");
+        rowCache.addView(tvCache, new LinearLayout.LayoutParams(0, -2, 1f));
+        MorphIconSwitch swCache = new MorphIconSwitch(ctx);
+        swCache.setChecked(prefs.getBoolean("nj_disk_cache", false));
+        swCache.setOnCheckedChangeListener((v, ch) -> {
+            prefs.edit().putBoolean("nj_disk_cache", ch).apply();
+            CoverLoader.useDiskCache = ch;
+            tvCache.setText(ch ? "Кэш обложек: В телефоне (Диск)" : "Кэш обложек: В памяти (LRU)");
+            if (!ch) ComicRepo.cleanDir(new java.io.File(ctx.getCacheDir(), "cov_disk"));
+        });
+        rowCache.addView(swCache, new LinearLayout.LayoutParams(UiKit.dp(ctx, 54), UiKit.dp(ctx, 28)));
+        LinearLayout.LayoutParams rCacheLp = new LinearLayout.LayoutParams(-1, -2);
+        rCacheLp.bottomMargin = UiKit.dp(ctx, 10);
+        box.addView(rowCache, rCacheLp);
+
         if (prefs.getBoolean("debug_unlocked", false)) {
             TextView dbgBtn = UiKit.button(ctx, "Дебаг", 2);
             dbgBtn.setTextColor(0xFFFFB74D);
