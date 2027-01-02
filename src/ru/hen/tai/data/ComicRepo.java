@@ -451,6 +451,52 @@ public class ComicRepo {
         } catch (Exception e) { return false; }
     }
 
+    public int[] inspectXmlStats(String dirPath) {
+        int[] st = new int[3];
+        File root = new File(dirPath.trim());
+        if (root.exists() && root.isDirectory()) inspectXmlRec(root, root, st);
+        return st;
+    }
+    private void inspectXmlRec(File dir, File root, int[] st) {
+        File[] fs = dir.listFiles(); if (fs == null) return;
+        boolean ho = false, hc = false; int ic = 0; List<File> subs = new ArrayList<>();
+        for (File f : fs) {
+            if (f.isDirectory()) subs.add(f);
+            else {
+                String l = f.getName().toLowerCase();
+                if (isImg(l)) ic++;
+                else if (l.equals("comickinfo_custom.xml") || l.equals("comicinfo_custom.xml")) hc = true;
+                else if (l.endsWith(".xml") && (l.contains("comic") || l.contains("info"))) ho = true;
+            }
+        }
+        if (ho) st[0]++; else if (hc) st[1]++; else if (!dir.equals(root) && ic >= 2) st[2]++;
+        for (File s : subs) inspectXmlRec(s, root, st);
+    }
+    public int overwriteCustomXmlTags(String dirPath, List<String> tags, boolean overwriteCustom) {
+        File root = new File(dirPath.trim());
+        if (!root.exists() || !root.isDirectory()) return 0;
+        List<String> list = new ArrayList<>(tags);
+        if (list.isEmpty()) list.add("g:unknown");
+        return overwriteXmlRecSafe(root, root, list, overwriteCustom);
+    }
+    private int overwriteXmlRecSafe(File dir, File root, List<String> tags, boolean overwriteCustom) {
+        int cnt = 0; File[] fs = dir.listFiles(); if (fs == null) return 0;
+        boolean ho = false, hc = false; int ic = 0; List<File> subs = new ArrayList<>();
+        for (File f : fs) {
+            if (f.isDirectory()) subs.add(f);
+            else {
+                String l = f.getName().toLowerCase();
+                if (isImg(l)) ic++;
+                if (l.equals("comickinfo_custom.xml") || l.equals("comicinfo_custom.xml")) hc = true;
+                else if (l.endsWith(".xml") && (l.contains("comic") || l.contains("info"))) ho = true;
+            }
+        }
+        if (!ho && !dir.equals(root) && ic >= 2 && (!hc || overwriteCustom)) {
+            try { writeTagsXmlFile(new File(dir, "comickinfo_custom.xml"), dir.getName(), tags); cnt++; } catch (Exception ignored) {}
+        }
+        for (File s : subs) cnt += overwriteXmlRecSafe(s, root, tags, overwriteCustom);
+        return cnt;
+    }
     public int overwriteCustomXmlMulti(String dirPath, String gRaw, String wRaw, String pRaw) {
         File root = new File(dirPath.trim()); if (!root.exists() || !root.isDirectory()) return 0;
         List<String> tags = new ArrayList<>();

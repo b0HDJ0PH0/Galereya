@@ -26,7 +26,7 @@ public class CatalogModals {
         void onThemeChanged();
     }
 
-    public static void showSettings(final Context ctx, final ComicRepo repo, final Callbacks cb) {
+    public static void showSettings(final Context ctx, final ComicRepo repo, final List<TagItem> allTags, final Callbacks cb) {
         final Dialog dlg = new Dialog(ctx);
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dlg.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
@@ -75,7 +75,7 @@ public class CatalogModals {
                 row.addView(tv, new LinearLayout.LayoutParams(0, -2, 1f));
 
                 TextView bXml = miniBtn(ctx, "+XML", ThemeManager.get().secondary, ThemeManager.get().secondary);
-                bXml.setOnClickListener(v -> showXmlGen(ctx, repo, it.optString("path", ""), cb));
+                bXml.setOnClickListener(v -> showXmlGen(ctx, repo, it.optString("path", ""), allTags, cb));
                 row.addView(bXml);
 
                 TextView bDelXml = miniBtn(ctx, "-XML", 0xFFFFB74D, 0xFFFFB74D);
@@ -225,41 +225,138 @@ public class CatalogModals {
         dlg.getWindow().setLayout((int)(ctx.getResources().getDisplayMetrics().widthPixels * 0.92f), -2);
         dlg.show();
     }
-    private static void showXmlGen(final Context ctx, final ComicRepo repo, final String dirPath, final Callbacks cb) {
-        final Dialog dlg = new Dialog(ctx);
-        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        dlg.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        LinearLayout box = makeBox(ctx);
-        box.addView(makeTitle(ctx, "Массово добавить теги в XML", Color.WHITE));
-        TextView sub = new TextView(ctx); sub.setText(dirPath); sub.setTextColor(0xFFAAAAAA); sub.setTextSize(12f);
-        sub.setPadding(0, 0, 0, UiKit.dp(ctx, 8)); box.addView(sub);
-
-        final EditText eG = makeInput(ctx, "Жанр (через запятую)");
-        final EditText eW = makeInput(ctx, "Автор (через запятую)");
-        final EditText eP = makeInput(ctx, "Художник (через запятую)");
-        for (EditText e : new EditText[]{eG, eW, eP}) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = UiKit.dp(ctx, 8);
-            box.addView(e, lp);
-        }
-        LinearLayout btns = new LinearLayout(ctx);
-        TextView bc = actionBtn(ctx, "Отмена", 0xFF333333, 0xFFCCCCCC); bc.setOnClickListener(v -> dlg.dismiss());
-        TextView bs = actionBtn(ctx, "Записать XML", ThemeManager.get().accent, Color.BLACK);
-        bs.setOnClickListener(v -> {
-            final String g = eG.getText().toString(), w = eW.getText().toString(), p = eP.getText().toString();
-            dlg.dismiss();
-            new Thread(() -> {
-                int cnt = repo.overwriteCustomXmlMulti(dirPath, g, w, p);
-                new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(ctx, "Обновлено XML: " + cnt, Toast.LENGTH_SHORT).show());
-            }).start();
-        });
-        btns.addView(bc, new LinearLayout.LayoutParams(0, -2, 1f));
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, -2, 1f); slp.leftMargin = UiKit.dp(ctx, 8);
-        btns.addView(bs, slp);
-        box.addView(btns);
-        dlg.setContentView(box);
-        dlg.getWindow().setLayout((int)(ctx.getResources().getDisplayMetrics().widthPixels * 0.9f), -2);
-        dlg.show();
+    private static void showXmlGen(final Context ctx, final ComicRepo repo, final String dirPath, final List<TagItem> allTags, final Callbacks cb) {
+        new Thread(() -> {
+            final int[] st = repo.inspectXmlStats(dirPath);
+            new Handler(Looper.getMainLooper()).post(() -> {
+                final Dialog dlg = new Dialog(ctx);
+                dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
+                dlg.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                LinearLayout box = makeBox(ctx);
+                box.addView(makeTitle(ctx, "Массово добавить теги в XML", Color.WHITE));
+                TextView sub = UiKit.captionText(ctx, dirPath + "\nОригинальных XML (защищены): " + st[0] + " | custom.xml: " + st[1] + " | пустых: " + st[2]);
+                sub.setPadding(0, 0, 0, UiKit.dp(ctx, 8));
+                box.addView(sub);
+                final List<String> chosenTags = new ArrayList<>();
+                final LinearLayout body = new LinearLayout(ctx);
+                body.setOrientation(LinearLayout.VERTICAL);
+                ScrollView sv = new ScrollView(ctx);
+                sv.addView(body);
+                LinearLayout.LayoutParams svLp = new LinearLayout.LayoutParams(-1, -2);
+                svLp.bottomMargin = UiKit.dp(ctx, 10);
+                box.addView(sv, svLp);
+                final String[] addType = {null};
+                final Runnable[] render = new Runnable[1];
+                render[0] = () -> {
+                    body.removeAllViews();
+                    String[][] secs = {{"g", "Жанр"}, {"w", "Автор"}, {"p", "Художник"}};
+                    for (final String[] sec : secs) {
+                        LinearLayout hdr = new LinearLayout(ctx);
+                        hdr.setGravity(Gravity.CENTER_VERTICAL);
+                        hdr.setPadding(0, UiKit.dp(ctx, 5), 0, UiKit.dp(ctx, 3));
+                        TextView stv = new TextView(ctx); stv.setText(sec[1]); stv.setTextColor(0xFF999999); stv.setTextSize(12f); stv.setTypeface(null, Typeface.BOLD);
+                        hdr.addView(stv, new LinearLayout.LayoutParams(0, -2, 1f));
+                        TextView addB = miniBtn(ctx, "+", ThemeManager.get().accent, ThemeManager.get().accent);
+                        addB.setTextSize(15f);
+                        addB.setOnClickListener(v -> { addType[0] = sec[0].equals(addType[0]) ? null : sec[0]; render[0].run(); });
+                        hdr.addView(addB);
+                        body.addView(hdr);
+                        if (sec[0].equals(addType[0])) {
+                            LinearLayout row = new LinearLayout(ctx);
+                            final EditText inp = makeInput(ctx, "Введите или выберите " + sec[1].toLowerCase() + "...");
+                            row.addView(inp, new LinearLayout.LayoutParams(0, -2, 1f));
+                            TextView okB = actionBtn(ctx, "OK", ThemeManager.get().accent, Color.BLACK);
+                            okB.setPadding(UiKit.dp(ctx, 12), UiKit.dp(ctx, 8), UiKit.dp(ctx, 12), UiKit.dp(ctx, 8));
+                            LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(-2, -2); olp.leftMargin = UiKit.dp(ctx, 6);
+                            okB.setOnClickListener(v -> {
+                                String val = inp.getText().toString().trim();
+                                if (!val.isEmpty()) { String r = sec[0] + ":" + val; if (!chosenTags.contains(r)) chosenTags.add(r); }
+                                addType[0] = null; render[0].run();
+                            });
+                            row.addView(okB, olp);
+                            body.addView(row);
+                            ScrollView acScroll = new ScrollView(ctx);
+                            acScroll.setBackground(UiKit.boxBg(0xFF141414, 0xFF333333, 1, UiKit.dp(ctx, 6)));
+                            final FlowLayout acBox = new FlowLayout(ctx);
+                            acBox.setPadding(UiKit.dp(ctx, 6), UiKit.dp(ctx, 6), UiKit.dp(ctx, 6), UiKit.dp(ctx, 6));
+                            acScroll.addView(acBox);
+                            LinearLayout.LayoutParams aclp = new LinearLayout.LayoutParams(-1, UiKit.dp(ctx, 88)); aclp.topMargin = UiKit.dp(ctx, 5);
+                            body.addView(acScroll, aclp);
+                            Runnable fillAc = () -> {
+                                acBox.removeAllViews();
+                                String q = inp.getText().toString().trim().toLowerCase();
+                                int shown = 0;
+                                for (TagItem t : allTags) {
+                                    if (t.type.equals(sec[0]) && !chosenTags.contains(t.raw) && (q.isEmpty() || t.name.toLowerCase().contains(q))) {
+                                        TextView chip = tagChip(ctx, t.name, sec[0], false, false);
+                                        chip.setOnClickListener(v -> { chosenTags.add(t.raw); addType[0] = null; render[0].run(); });
+                                        acBox.addView(chip);
+                                        if (++shown >= 25) break;
+                                    }
+                                }
+                            };
+                            fillAc.run();
+                            inp.addTextChangedListener(new TextWatcher() {
+                                public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+                                public void onTextChanged(CharSequence s, int a, int b, int c) { fillAc.run(); }
+                                public void afterTextChanged(Editable s) {}
+                            });
+                            inp.requestFocus();
+                        }
+                        FlowLayout flow = new FlowLayout(ctx);
+                        for (final String raw : new ArrayList<>(chosenTags)) {
+                            TagItem pt = TagItem.parse(raw);
+                            if (!pt.type.equals(sec[0])) continue;
+                            LinearLayout pill = new LinearLayout(ctx); pill.setGravity(Gravity.CENTER_VERTICAL);
+                            int stroke = "w".equals(pt.type) ? 0xFF7986CB : ("p".equals(pt.type) ? 0xFF81C784 : 0xFF555555);
+                            pill.setBackground(UiKit.boxBg(0xFF2C2C2C, stroke, 1, UiKit.dp(ctx, 14)));
+                            pill.setPadding(UiKit.dp(ctx, 9), UiKit.dp(ctx, 4), UiKit.dp(ctx, 7), UiKit.dp(ctx, 4));
+                            TextView tv = new TextView(ctx); tv.setText(pt.name); tv.setTextSize(12f); tv.setTextColor(Color.WHITE);
+                            pill.addView(tv);
+                            TextView delX = new TextView(ctx); delX.setText("✕"); delX.setPadding(UiKit.dp(ctx, 8), UiKit.dp(ctx, 2), UiKit.dp(ctx, 4), UiKit.dp(ctx, 2));
+                            delX.setTextColor(0xFFFF6B6B); delX.setTextSize(12f); delX.setTypeface(null, Typeface.BOLD);
+                            delX.setOnClickListener(v -> { chosenTags.remove(raw); render[0].run(); });
+                            pill.addView(delX);
+                            flow.addView(pill);
+                        }
+                        body.addView(flow);
+                    }
+                };
+                render[0].run();
+                LinearLayout btns = new LinearLayout(ctx);
+                TextView bc = actionBtn(ctx, "Отмена", 0xFF333333, 0xFFCCCCCC);
+                bc.setOnClickListener(v -> dlg.dismiss());
+                TextView bEmpty = actionBtn(ctx, "Пустые (" + st[2] + ")", ThemeManager.get().accent, Color.BLACK);
+                bEmpty.setOnClickListener(v -> {
+                    dlg.dismiss();
+                    new Thread(() -> {
+                        int cnt = repo.overwriteCustomXmlTags(dirPath, chosenTags, false);
+                        new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(ctx, "Создано XML: " + cnt, Toast.LENGTH_SHORT).show());
+                    }).start();
+                });
+                btns.addView(bc, new LinearLayout.LayoutParams(0, -2, 1f));
+                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, -2, 1.3f); slp.leftMargin = UiKit.dp(ctx, 8);
+                btns.addView(bEmpty, slp);
+                box.addView(btns);
+                if (st[1] > 0) {
+                    TextView bAll = actionBtn(ctx, "Перезаписать custom.xml (" + (st[1] + st[2]) + ")", 0xFF4A2020, 0xFFFF8A80);
+                    LinearLayout.LayoutParams owLp = new LinearLayout.LayoutParams(-1, -2); owLp.topMargin = UiKit.dp(ctx, 8);
+                    bAll.setOnClickListener(v -> UiKit.showConfirmDialog(ctx, "Перезаписать custom.xml?", "Будут перезаписаны " + st[1] + " файлов custom.xml. Оригинальные ComicInfo.xml (" + st[0] + ") защищены.", "Перезаписать", true, () -> {
+                        dlg.dismiss();
+                        new Thread(() -> {
+                            int cnt = repo.overwriteCustomXmlTags(dirPath, chosenTags, true);
+                            new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(ctx, "Перезаписано XML: " + cnt, Toast.LENGTH_SHORT).show());
+                        }).start();
+                    }));
+                    box.addView(bAll, owLp);
+                }
+                dlg.setContentView(box);
+                dlg.getWindow().setLayout((int)(ctx.getResources().getDisplayMetrics().widthPixels * 0.92f), -2);
+                dlg.show();
+            });
+        }).start();
     }
+
 
     private static void showXmlDel(final Context ctx, final ComicRepo repo, final String dirPath, final Callbacks cb) {
         UiKit.showConfirmDialog(ctx, "Удалить все XML?", "Будут удалены все custom XML в:\n" + dirPath, "Продолжить", true, () -> {

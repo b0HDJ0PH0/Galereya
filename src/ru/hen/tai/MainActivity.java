@@ -177,7 +177,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         refBtn.setOnClickListener(v -> startRescan()); row1.addView(refBtn, marginLeft(p5));
 
         FrameLayout setBtn = iconButton(new UiKit.TablerIconView(this, UiKit.TablerIconView.SETTINGS));
-        setBtn.setOnClickListener(v -> CatalogModals.showSettings(this, repo, this)); row1.addView(setBtn, marginLeft(p5));
+        setBtn.setOnClickListener(v -> CatalogModals.showSettings(this, repo, allTags, this)); row1.addView(setBtn, marginLeft(p5));
         topPanel.addView(row1);
         LinearLayout row2 = new LinearLayout(this); row2.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams r2lp = new LinearLayout.LayoutParams(-1, -2); r2lp.topMargin = UiKit.dp(this, 7);

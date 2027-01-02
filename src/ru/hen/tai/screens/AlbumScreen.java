@@ -44,7 +44,7 @@ public class AlbumScreen {
     private GridView gridView;
     private GridAdapter gridAdp;
     private ZoomLayout zoomBox;
-    private ListView readerList; private ImageView rtlPageView, rtlNextView; private int curPage = 0, pendingRotDeg = 0, preparedNextIdx = -1;
+    private ListView readerList; private ImageView rtlPageView, rtlNextView; private int curPage = 0, pendingRotDeg = 0, preparedNextIdx = -1, pendingWtTarget = -1;
     private ReaderAdapter readerAdp;
     private LinearLayout gridHeader, readerHeader;
     private TextView readerCounter, gridCounter, colsBtn;
@@ -252,7 +252,8 @@ public class AlbumScreen {
         int topIn = UiKit.getTopInset(act), hh = UiKit.dp(act, 46) + topIn;
         readerRoot = new FrameLayout(act); readerRoot.setBackgroundColor(Color.TRANSPARENT); readerBgLayer = new View(act); readerBgLayer.setBackground(ThemeManager.createPatternBg(act)); readerRoot.addView(readerBgLayer, new FrameLayout.LayoutParams(-1, -1)); zoomBox = new ZoomLayout(act);
         FrameLayout stage = new FrameLayout(act);
-        readerList = new ListView(act); readerList.setDivider(null); readerList.setDividerHeight(0); readerList.setPadding(0, hh, 0, UiKit.getBottomInset(act)); readerList.setClipToPadding(false); readerList.setPadding(0, hh, 0, UiKit.getBottomInset(act)); readerList.setClipToPadding(false);
+        readerList = new ListView(act); readerList.setDivider(null); readerList.setDividerHeight(0);
+        readerList.setVerticalScrollBarEnabled(false); readerList.setPadding(0, hh, 0, UiKit.getBottomInset(act)); readerList.setClipToPadding(false); readerList.setPadding(0, hh, 0, UiKit.getBottomInset(act)); readerList.setClipToPadding(false);
         readerList.setBackgroundColor(Color.TRANSPARENT); readerList.setCacheColorHint(Color.TRANSPARENT);
         readerList.setSelector(new ColorDrawable(Color.TRANSPARENT));
         // [РЕЖИМЫ ОКНА 4] *_wt = Вебтун (вертикальная лента), *_hg = Постраничный просмотр (Horizontal Gallery)
@@ -289,7 +290,7 @@ public class AlbumScreen {
             int ac = ev.getActionMasked();
             float topLim = UiKit.getTopInset(act) + UiKit.dp(act, 52);
             float botLim = Math.max(topLim + 1f, readerRoot.getHeight() - UiKit.getBottomInset(act) - UiKit.dp(act, 60));
-            if (ac == MotionEvent.ACTION_DOWN) {
+            if (ac == MotionEvent.ACTION_DOWN) { pendingWtTarget = -1;
                 draggingHandle_wt[0] = true;
                 wtHandle_wt.animate().cancel();
                 wtHandle_wt.setAlpha(1f);
@@ -326,6 +327,13 @@ public class AlbumScreen {
             }
             public void onScroll(AbsListView v, int f, int vis, int tot) {
                 if (!rtlMode && tot > 0) {
+                    if (pendingWtTarget >= 0) {
+                        if (f == pendingWtTarget) pendingWtTarget = -1;
+                        else {
+                            readerList.setSelectionFromTop(pendingWtTarget, UiKit.getTopInset(act) + UiKit.dp(act, 46));
+                            return;
+                        }
+                    }
                     curPage = f;
                     if (readerCounter != null) readerCounter.setText((f + 1) + " / " + tot);
                     if (!draggingHandle_wt[0] && tot > 1 && readerRoot != null && readerRoot.getHeight() > 0) {
@@ -436,6 +444,7 @@ public class AlbumScreen {
         if (rtlMode) { readerList.setVisibility(View.GONE); rtlPageBox.setVisibility(View.VISIBLE); showRtlPage(curPage); }
         else { rtlPageBox.setVisibility(View.GONE); if (rtlNextBox != null) rtlNextBox.setVisibility(View.GONE); if (rtlFavBadge != null) rtlFavBadge.setVisibility(View.GONE); readerList.setVisibility(View.VISIBLE);
             final int tp = curPage, to = UiKit.getTopInset(act) + UiKit.dp(act, 46);
+            pendingWtTarget = tp > 0 ? tp : -1;
             readerList.setSelectionFromTop(tp, to);
             final Runnable jumpWt = () -> {
                 if (readerList != null && !rtlMode && tp >= 0 && tp < pages.size()) {
