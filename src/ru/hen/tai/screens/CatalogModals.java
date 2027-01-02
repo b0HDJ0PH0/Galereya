@@ -75,11 +75,11 @@ public class CatalogModals {
                 row.addView(tv, new LinearLayout.LayoutParams(0, -2, 1f));
 
                 TextView bXml = miniBtn(ctx, "+XML", ThemeManager.get().secondary, ThemeManager.get().secondary);
-                bXml.setOnClickListener(v -> XmlEditorScreen.openMassForDir(ctx, repo, it.optString("path", ""), allTags, cb));
+                bXml.setOnClickListener(v -> XmlEditorScreen.openMassForDir(ctx, box, repo, it.optString("path", ""), allTags, cb));
                 row.addView(bXml);
 
                 TextView bDelXml = miniBtn(ctx, "-XML", 0xFFFFB74D, 0xFFFFB74D);
-                bDelXml.setOnClickListener(v -> showXmlDel(ctx, repo, it.optString("path", ""), cb));
+                bDelXml.setOnClickListener(v -> showXmlDel(ctx, box, repo, it.optString("path", ""), cb));
                 row.addView(bDelXml);
 
                 TextView bRm = miniBtn(ctx, "✕", 0xFFFF6B6B, 0xFF552222);
@@ -360,9 +360,9 @@ public class CatalogModals {
     }
 
 
-    private static void showXmlDel(final Context ctx, final ComicRepo repo, final String dirPath, final Callbacks cb) {
+    private static void showXmlDel(final Context ctx, final ViewGroup hostOverlay, final ComicRepo repo, final String dirPath, final Callbacks cb) {
         final int[][] st = new int[1][3];
-        UiKit.runWithSpinner(ctx, "xml_del_scan_" + dirPath, () -> st[0] = repo.inspectXmlStats(dirPath), () -> {
+        UiKit.runWithSpinnerOn(ctx, hostOverlay, "xml_del_scan_" + dirPath, () -> st[0] = repo.inspectXmlStats(dirPath), () -> {
             if (st[0][1] == 0) { UiKit.toast(ctx, "custom.xml не найдено (оригинальных: " + st[0][0] + ")"); return; }
             UiKit.showConfirmDialog(ctx, "Удалить custom.xml (" + st[0][1] + " шт.)?", "Будет удалено custom.xml: " + st[0][1] + "\nОригинальных ComicInfo.xml (защищены): " + st[0][0], "Продолжить", true, () -> {
                 UiKit.showConfirmDialog(ctx, "ВНИМАНИЕ! Это необратимо", "Подтвердите удаление " + st[0][1] + " файлов custom.xml.", "Удалить навсегда", true, () -> {
@@ -552,7 +552,8 @@ public class CatalogModals {
         int stroke = "w".equals(type) ? 0xFF7986CB : ("p".equals(type) ? 0xFF81C784 : 0xFF555555);
         tv.setBackground(UiKit.boxBg(active ? ThemeManager.get().accent : 0xFF2C2C2C, active ? ThemeManager.get().accent : stroke, 1, UiKit.dp(ctx, 14)));
         tv.setTextColor(active ? Color.BLACK : Color.WHITE); if (active || bold) tv.setTypeface(null, Typeface.BOLD);
-        tv.setPadding(UiKit.dp(ctx, 9), UiKit.dp(ctx, 4), UiKit.dp(ctx, 9), UiKit.dp(ctx, 4)); return tv;
+        tv.setPadding(UiKit.dp(ctx, 9), UiKit.dp(ctx, 4), UiKit.dp(ctx, 9), UiKit.dp(ctx, 4)); UiKit.attachPressAnim(tv);
+        return tv;
     }
     private static LinearLayout makeBox(Context ctx) {
         LinearLayout b = new LinearLayout(ctx); b.setOrientation(LinearLayout.VERTICAL); b.setBackground(UiKit.boxBg(0xFF1E1E1E, 0xFF444444, 1, UiKit.dp(ctx, 10)));

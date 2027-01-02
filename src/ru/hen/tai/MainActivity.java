@@ -321,6 +321,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         for (final String raw : new ArrayList<>(selectedTags)) {
             TagItem pt = TagItem.parse(raw);
             LinearLayout ch = new LinearLayout(this); ch.setGravity(Gravity.CENTER_VERTICAL); ch.setBackground(UiKit.boxBg(ThemeManager.get().accent, ThemeManager.get().accent, 1, UiKit.dp(this, 14))); TextView ct = new TextView(this); ct.setText(pt.name); ct.setTextColor(Color.BLACK); ct.setTextSize(11f); ct.setTypeface(null, Typeface.BOLD); ct.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 3), UiKit.dp(this, 2), UiKit.dp(this, 3)); TextView cx = new TextView(this); cx.setText("✕"); cx.setTextColor(0xFF333333); cx.setTextSize(11f); cx.setTypeface(null, Typeface.BOLD); cx.setPadding(UiKit.dp(this, 6), UiKit.dp(this, 3), UiKit.dp(this, 8), UiKit.dp(this, 3)); ch.addView(ct); ch.addView(cx); ch.setOnClickListener(v -> { selectedTags.remove(raw); renderTagsCloud(); filterAndRender(); });
+            UiKit.attachPressAnim(ch);
             chipsBox.addView(ch);
         }
         tagSearch.setHint(selectedTags.isEmpty() ? "Поиск тегов..." : "+ тег...");

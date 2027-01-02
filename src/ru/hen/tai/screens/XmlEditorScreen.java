@@ -18,10 +18,10 @@ public class XmlEditorScreen {
         openInternal(ctx, repo, item, null, allTags, selectedTags, cb);
     }
 
-    public static void openMassForDir(final Context ctx, final ComicRepo repo, final String dirPath,
+    public static void openMassForDir(final Context ctx, final ViewGroup hostOverlay, final ComicRepo repo, final String dirPath,
                                       final List<TagItem> allTags, final CatalogModals.Callbacks cb) {
         final int[][] statsHolder = new int[1][3];
-        UiKit.runWithSpinner(ctx, "xml_stats_" + dirPath, () -> {
+        UiKit.runWithSpinnerOn(ctx, hostOverlay, "xml_stats_" + dirPath, () -> {
             statsHolder[0] = repo.inspectXmlStats(dirPath);
         }, () -> openInternal(ctx, repo, null, new Object[]{dirPath, statsHolder[0]}, allTags, Collections.emptySet(), cb));
     }
