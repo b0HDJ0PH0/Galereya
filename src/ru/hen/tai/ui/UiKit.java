@@ -629,25 +629,27 @@ public class UiKit {
         listView.setFastScrollEnabled(false);
 
         final Context ctx = container.getContext();
+        final int sz = dp(ctx, 44);
         final View handle = new View(ctx);
-        handle.setBackground(boxBg(ThemeManager.get().accent, 0x99000000, dp(ctx, 1.5f), dp(ctx, 9)));
+        int fill50 = (ThemeManager.get().accent & 0x00FFFFFF) | 0x80000000;
+        handle.setBackground(boxBg(fill50, 0x99FFFFFF, dp(ctx, 1.5f), sz / 2f));
         handle.setAlpha(0f);
         handle.setVisibility(View.GONE);
 
-        final int hW = dp(ctx, 14), hH = dp(ctx, 52);
-        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(hW, hH, android.view.Gravity.TOP | android.view.Gravity.END);
-        lp.rightMargin = dp(ctx, 4);
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(sz, sz, android.view.Gravity.TOP | android.view.Gravity.END);
+        lp.rightMargin = dp(ctx, 6);
         container.addView(handle, lp);
 
         final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
         final boolean[] dragging = {false};
         final boolean[] visible = {false};
+        final float[] smoothRatio = {-1f};
 
         final Runnable hideRun = () -> {
             if (!dragging[0] && visible[0]) {
                 visible[0] = false;
                 handle.animate().cancel();
-                handle.animate().alpha(0f).setDuration(320).withLayer().withEndAction(() -> {
+                handle.animate().alpha(0f).setDuration(300).withLayer().withEndAction(() -> {
                     if (!visible[0] && !dragging[0]) handle.setVisibility(View.GONE);
                 }).start();
             }
@@ -660,7 +662,7 @@ public class UiKit {
                 handle.setVisibility(View.VISIBLE);
                 handle.bringToFront();
                 handle.animate().cancel();
-                handle.animate().alpha(0.95f).setDuration(160).withLayer().start();
+                handle.animate().alpha(1f).setDuration(150).withLayer().start();
             }
         };
 
@@ -669,24 +671,25 @@ public class UiKit {
             if (tot <= 1 || listView.getVisibility() != View.VISIBLE) return false;
             int ac = ev.getActionMasked();
             float topLim = topMargin;
-            float botLim = Math.max(topLim + 1f, container.getHeight() - bottomMargin - hH);
+            float botLim = Math.max(topLim + 1f, container.getHeight() - bottomMargin - sz);
             if (ac == android.view.MotionEvent.ACTION_DOWN) {
                 dragging[0] = true;
                 showRun.run();
-                handle.animate().scaleX(1.3f).setDuration(90).start();
+                handle.animate().scaleX(1.15f).scaleY(1.15f).setDuration(90).start();
                 return true;
             } else if (ac == android.view.MotionEvent.ACTION_MOVE) {
                 int[] loc = new int[2];
                 container.getLocationOnScreen(loc);
-                float ny = Math.max(topLim, Math.min(botLim, ev.getRawY() - loc[1] - hH * 0.5f));
-                handle.setTranslationY(Math.round(ny));
+                float ny = Math.max(topLim, Math.min(botLim, ev.getRawY() - loc[1] - sz * 0.5f));
+                handle.setTranslationY(ny);
                 float ratio = (ny - topLim) / Math.max(1f, botLim - topLim);
+                smoothRatio[0] = ratio;
                 int target = Math.max(0, Math.min(tot - 1, Math.round(ratio * (tot - 1))));
                 if (onJump != null) onJump.onJump(target, tot);
                 return true;
             } else if (ac == android.view.MotionEvent.ACTION_UP || ac == android.view.MotionEvent.ACTION_CANCEL) {
                 dragging[0] = false;
-                handle.animate().scaleX(1f).setDuration(120).start();
+                handle.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
                 ui.removeCallbacks(hideRun);
                 ui.postDelayed(hideRun, 1100);
                 return true;
@@ -694,28 +697,42 @@ public class UiKit {
             return false;
         });
 
+        java.lang.reflect.Method mOff = null, mRng = null, mExt = null;
+        try {
+            mOff = android.view.View.class.getDeclaredMethod("computeVerticalScrollOffset"); mOff.setAccessible(true);
+            mRng = android.view.View.class.getDeclaredMethod("computeVerticalScrollRange"); mRng.setAccessible(true);
+            mExt = android.view.View.class.getDeclaredMethod("computeVerticalScrollExtent"); mExt.setAccessible(true);
+        } catch (Exception ignored) {}
+        final java.lang.reflect.Method fOff = mOff, fRng = mRng, fExt = mExt;
+
         listView.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
             @Override public void onScrollStateChanged(android.widget.AbsListView v, int s) {
                 if (v.getVisibility() != View.VISIBLE || v.getCount() <= 1) return;
                 if (s != SCROLL_STATE_IDLE) showRun.run();
-                else {
-                    ui.removeCallbacks(hideRun);
-                    ui.postDelayed(hideRun, 1100);
-                }
+                else { ui.removeCallbacks(hideRun); ui.postDelayed(hideRun, 1100); }
             }
             @Override public void onScroll(android.widget.AbsListView v, int first, int vis, int tot) {
                 if (v.getVisibility() != View.VISIBLE || tot <= 1 || container.getHeight() <= 0) return;
                 if (!dragging[0]) {
                     float topLim = topMargin;
-                    float botLim = Math.max(topLim + 1f, container.getHeight() - bottomMargin - hH);
-                    float sub = 0f;
-                    View c0 = v.getChildAt(0);
-                    if (c0 != null && c0.getHeight() > 0) {
-                        sub = Math.max(0f, Math.min(1f, (float) -c0.getTop() / c0.getHeight()));
+                    float botLim = Math.max(topLim + 1f, container.getHeight() - bottomMargin - sz);
+                    float rawRatio = -1f;
+                    if (fOff != null && fRng != null && fExt != null) {
+                        try {
+                            int off = (Integer) fOff.invoke(v);
+                            int rng = (Integer) fRng.invoke(v);
+                            int ext = (Integer) fExt.invoke(v);
+                            int denom = Math.max(1, rng - ext);
+                            rawRatio = Math.min(1f, Math.max(0f, (float) off / denom));
+                        } catch (Exception ignored) {}
                     }
-                    float maxIdx = Math.max(1f, tot - Math.max(1, vis) + 0.5f);
-                    float ratio = Math.min(1f, Math.max(0f, (first + sub) / maxIdx));
-                    handle.setTranslationY(topLim + ratio * (botLim - topLim));
+                    if (rawRatio < 0f) {
+                        int maxFirst = Math.max(1, tot - Math.max(1, vis));
+                        rawRatio = Math.min(1f, Math.max(0f, (float) first / maxFirst));
+                    }
+                    if (smoothRatio[0] < 0f) smoothRatio[0] = rawRatio;
+                    else smoothRatio[0] += (rawRatio - smoothRatio[0]) * 0.35f;
+                    handle.setTranslationY(topLim + smoothRatio[0] * (botLim - topLim));
                 }
             }
         });
