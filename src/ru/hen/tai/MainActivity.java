@@ -447,7 +447,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
                 if (!fFld.isEmpty()) blocks.add(fFld);
                 if (!fPic.isEmpty()) blocks.add(fPic);
                 for (int bi = 0; bi < blocks.size(); bi++) {
-                    if (bi > 0) pathBox.addView(new UiKit.NeonDividerView(this), new LinearLayout.LayoutParams(-1, UiKit.dp(this, 14)));
+                    if (bi > 0) pathBox.addView(new View(this), new LinearLayout.LayoutParams(-1, UiKit.dp(this, 14)));
                     pathBox.addView(buildStaticGrid(blocks.get(bi)));
                 }
             } else {
@@ -491,7 +491,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
     private void buildPathSplitView(List<ComicItem> groups, List<ComicItem> direct) {
         pathBox.removeAllViews();
         if (!groups.isEmpty()) pathBox.addView(buildStaticGrid(groups));
-        if (!groups.isEmpty() && !direct.isEmpty()) pathBox.addView(new UiKit.NeonDividerView(this), new LinearLayout.LayoutParams(-1, UiKit.dp(this, 14)));
+        if (!groups.isEmpty() && !direct.isEmpty()) pathBox.addView(new View(this), new LinearLayout.LayoutParams(-1, UiKit.dp(this, 14)));
         if (!direct.isEmpty()) pathBox.addView(buildStaticGrid(direct));
     }
 

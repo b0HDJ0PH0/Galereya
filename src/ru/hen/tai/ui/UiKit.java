@@ -139,24 +139,7 @@ public class UiKit {
         pw.showAtLocation(root, android.view.Gravity.NO_GRAVITY, x, y);
         menu.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(140).start();
     }
-    public static class NeonDividerView extends View {
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private float phase = 0f;
-        public NeonDividerView(Context c) { super(c); p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); }
-        @Override protected void onDraw(Canvas c) {
-            float w = getWidth(), h = getHeight(), cy = h / 2f, pad = dp(getContext(), 10);
-            if (w <= pad * 2) return;
-            phase = (phase + 0.012f) % 1f;
-            float mid = 0.25f + 0.5f * (float)(0.5 + 0.5 * Math.sin(phase * Math.PI * 2));
-            p.setStrokeWidth(dp(getContext(), 2f));
-            p.setShader(new LinearGradient(pad, cy, w - pad, cy,
-                new int[]{0x00FFD54F, 0xFFFFD54F, ThemeManager.get().accent, 0x0000BFFF},
-                new float[]{0f, Math.max(0.15f, mid - 0.12f), Math.min(0.85f, mid + 0.12f), 1f},
-                Shader.TileMode.CLAMP));
-            c.drawLine(pad, cy, w - pad, cy, p);
-            postInvalidateDelayed(35);
-        }
-    }
+    
     public static void softVibrate(Context c) {
         android.os.Vibrator vb = (android.os.Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
         if (vb == null) return;
@@ -257,7 +240,7 @@ public class UiKit {
     }
 
     public static class TablerIconView extends View {
-        public static final int HEART = 1, HOURGLASS = 2, REFRESH = 3, SETTINGS = 4, BACK = 5, SUN = 6, CROP = 7, READ_MODE = 8, ROTATE = 9, TRASH = 10, INFO = 11;
+        public static final int HEART = 1, HOURGLASS = 2, REFRESH = 3, SETTINGS = 4, BACK = 5, SUN = 6, CROP = 7, READ_MODE = 8, ROTATE = 9, TRASH = 10, INFO = 11, MENU = 12, TAG = 13, FOLDER_PLUS = 14, EYE = 15, VIEW_MODE = 16, SORT = 17, SEARCH = 18, COPY = 19, MOVE = 20, SHARE = 21, EDIT = 22, LINK = 23, CHECK_ALL = 24;
         private final int type;
         private int color = 0xFFDDDDDD;
         private boolean filled = false;
@@ -386,6 +369,79 @@ public class UiKit {
             c.drawCircle(12 * s, 12 * s, (8.5f + 1.6f * pulse) * s, p);
             c.drawLine(12 * s, (11f + 0.6f * pulse) * s, 12 * s, 16 * s, p);
             c.drawCircle(12 * s, (8f - 1.8f * pulse) * s, (0.8f + 0.5f * pulse) * s, p);
+        }else if(type == MENU){
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
+            float dx = 2.2f * pulse * s;
+            c.drawLine((4 + dx) * s, 6 * s, 20 * s, 6 * s, p);
+            c.drawLine(4 * s, 12 * s, (20 - dx) * s, 12 * s, p);
+            c.drawLine((4 + dx) * s, 18 * s, 20 * s, 18 * s, p);
+        }else if(type == TAG){
+            c.save(); c.rotate(-14f * pulse, 12 * s, 12 * s);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
+            path.moveTo(12 * s, 3 * s); path.lineTo(20 * s, 11 * s); path.lineTo(11 * s, 20 * s); path.lineTo(3 * s, 12 * s); path.lineTo(3 * s, 3 * s); path.close();
+            c.drawPath(path, p); c.drawCircle(7.5f * s, 7.5f * s, 1.2f * s, p);
+            c.restore();
+        }else if(type == FOLDER_PLUS){
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
+            path.moveTo(3 * s, 6 * s); path.lineTo(9 * s, 6 * s); path.lineTo(11 * s, 8 * s); path.lineTo(21 * s, 8 * s); path.lineTo(21 * s, 19 * s); path.lineTo(3 * s, 19 * s); path.close();
+            c.drawPath(path, p);
+            float ps = 1f + 0.35f * pulse;
+            c.save(); c.scale(ps, ps, 12 * s, 13.5f * s);
+            c.drawLine(12 * s, 11 * s, 12 * s, 16 * s, p); c.drawLine(9.5f * s, 13.5f * s, 14.5f * s, 13.5f * s, p);
+            c.restore();
+        }else if(type == EYE){
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
+            float lid = 5.5f * (1f - 0.55f * pulse);
+            path.moveTo(2.5f * s, 12 * s); path.quadTo(12 * s, (12 - lid * 2f) * s, 21.5f * s, 12 * s);
+            path.quadTo(12 * s, (12 + lid * 2f) * s, 2.5f * s, 12 * s);
+            c.drawPath(path, p); c.drawCircle(12 * s, 12 * s, 2.6f * s, p);
+        }else if(type == VIEW_MODE){
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
+            float g = 1.2f * pulse * s;
+            c.drawRoundRect(new RectF(4 * s - g, 4 * s - g, 10.5f * s, 10.5f * s), 1.5f * s, 1.5f * s, p);
+            c.drawRoundRect(new RectF(13.5f * s, 4 * s - g, 20 * s + g, 10.5f * s), 1.5f * s, 1.5f * s, p);
+            c.drawRoundRect(new RectF(4 * s - g, 13.5f * s, 10.5f * s, 20 * s + g), 1.5f * s, 1.5f * s, p);
+            c.drawRoundRect(new RectF(13.5f * s, 13.5f * s, 20 * s + g, 20 * s + g), 1.5f * s, 1.5f * s, p);
+        }else if(type == SORT){
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
+            float dy = 2.2f * pulse * s;
+            c.drawLine(7 * s, (5 - dy) * s, 7 * s, (19 - dy) * s, p); c.drawLine(4 * s, (8 - dy) * s, 7 * s, (5 - dy) * s, p); c.drawLine(10 * s, (8 - dy) * s, 7 * s, (5 - dy) * s, p);
+            c.drawLine(17 * s, (5 + dy) * s, 17 * s, (19 + dy) * s, p); c.drawLine(14 * s, (16 + dy) * s, 17 * s, (19 + dy) * s, p); c.drawLine(20 * s, (16 + dy) * s, 17 * s, (19 + dy) * s, p);
+        }else if(type == SEARCH){
+            c.save(); float sc = 1f + 0.18f * pulse; c.scale(sc, sc, 11 * s, 11 * s);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
+            c.drawCircle(10.5f * s, 10.5f * s, 6.2f * s, p); c.drawLine(15.2f * s, 15.2f * s, 20 * s, 20 * s, p);
+            c.restore();
+        }else if(type == COPY){
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
+            float sh = 1.6f * pulse * s;
+            c.drawRoundRect(new RectF(8 * s + sh, 8 * s + sh, 19 * s + sh, 19 * s + sh), 2f * s, 2f * s, p);
+            path.moveTo(16 * s - sh, 8 * s - sh); path.lineTo(16 * s - sh, 5 * s - sh); path.lineTo(5 * s - sh, 5 * s - sh); path.lineTo(5 * s - sh, 16 * s - sh); path.lineTo(8 * s - sh, 16 * s - sh);
+            c.drawPath(path, p);
+        }else if(type == MOVE){
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
+            float sh = 2.5f * pulse * s;
+            c.drawLine(4 * s, 12 * s, (19 + sh) * s, 12 * s, p);
+            c.drawLine((14 + sh) * s, 7 * s, (19 + sh) * s, 12 * s, p);
+            c.drawLine((14 + sh) * s, 17 * s, (19 + sh) * s, 12 * s, p);
+        }else if(type == SHARE){
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
+            c.drawCircle(6 * s, 12 * s, 2.5f * s, p); c.drawCircle(18 * s, 6 * s, 2.5f * s, p); c.drawCircle(18 * s, 18 * s, 2.5f * s, p);
+            c.drawLine(8.2f * s, 10.9f * s, 15.8f * s, 7.1f * s, p); c.drawLine(8.2f * s, 13.1f * s, 15.8f * s, 16.9f * s, p);
+        }else if(type == EDIT){
+            c.save(); c.rotate(-12f * pulse, 12 * s, 12 * s);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
+            path.moveTo(4 * s, 20 * s); path.lineTo(8 * s, 19 * s); path.lineTo(19 * s, 8 * s); path.lineTo(16 * s, 5 * s); path.lineTo(5 * s, 16 * s); path.close();
+            c.drawPath(path, p); c.restore();
+        }else if(type == LINK){
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
+            c.drawArc(new RectF(3.5f * s, 8.5f * s, 12.5f * s, 15.5f * s), 70f, 220f, false, p);
+            c.drawArc(new RectF(11.5f * s, 8.5f * s, 20.5f * s, 15.5f * s), -110f, 220f, false, p);
+            c.drawLine(8.5f * s, 12 * s, 15.5f * s, 12 * s, p);
+        }else if(type == CHECK_ALL){
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
+            c.drawLine(4 * s, 12.5f * s, 8.5f * s, 17 * s, p); c.drawLine(8.5f * s, 17 * s, 18 * s, 7.5f * s, p);
+            c.drawLine(11 * s, 12.5f * s, 13.5f * s, 15 * s, p); c.drawLine(13.5f * s, 15 * s, 21 * s, 7.5f * s, p);
         }else if(type == TRASH){
                 float lidAng = (animStart > 0L) ? (-36f * (float) Math.sin(animT * Math.PI)) : 0f;
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
