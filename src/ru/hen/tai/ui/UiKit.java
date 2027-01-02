@@ -245,6 +245,7 @@ public class UiKit {
         private int color = 0xFFDDDDDD;
         private boolean filled = false;
         private boolean outlineBlack = false;
+        public boolean altMode = false;
         private float animT = 0f;
         private long animStart = 0L, animDur = 380L;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -398,10 +399,15 @@ public class UiKit {
         }else if(type == VIEW_MODE){
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
             float g = 1.2f * pulse * s;
-            c.drawRoundRect(new RectF(4 * s - g, 4 * s - g, 10.5f * s, 10.5f * s), 1.5f * s, 1.5f * s, p);
-            c.drawRoundRect(new RectF(13.5f * s, 4 * s - g, 20 * s + g, 10.5f * s), 1.5f * s, 1.5f * s, p);
-            c.drawRoundRect(new RectF(4 * s - g, 13.5f * s, 10.5f * s, 20 * s + g), 1.5f * s, 1.5f * s, p);
-            c.drawRoundRect(new RectF(13.5f * s, 13.5f * s, 20 * s + g, 20 * s + g), 1.5f * s, 1.5f * s, p);
+            if (!altMode) {
+                c.drawRoundRect(new RectF(4 * s - g, 4 * s - g, 10.5f * s, 10.5f * s), 1.5f * s, 1.5f * s, p);
+                c.drawRoundRect(new RectF(13.5f * s, 4 * s - g, 20 * s + g, 10.5f * s), 1.5f * s, 1.5f * s, p);
+                c.drawRoundRect(new RectF(4 * s - g, 13.5f * s, 10.5f * s, 20 * s + g), 1.5f * s, 1.5f * s, p);
+                c.drawRoundRect(new RectF(13.5f * s, 13.5f * s, 20 * s + g, 20 * s + g), 1.5f * s, 1.5f * s, p);
+            } else {
+                c.drawRoundRect(new RectF(4 * s - g, 4.5f * s - g, 20 * s + g, 10.5f * s), 1.5f * s, 1.5f * s, p);
+                c.drawRoundRect(new RectF(4 * s - g, 13.5f * s, 20 * s + g, 19.5f * s + g), 1.5f * s, 1.5f * s, p);
+            }
         }else if(type == SORT){
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * s); p.setColor(color);
             float dy = 2.2f * pulse * s;

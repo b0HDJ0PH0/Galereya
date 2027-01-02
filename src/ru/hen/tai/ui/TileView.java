@@ -27,8 +27,8 @@ public class TileView extends FrameLayout { public static boolean showBadges = t
         addView(img, new LayoutParams(-1, -1));
 
         fallback = new TextView(c);
-        fallback.setTextColor(0xFF999999);
-        fallback.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        fallback.setTextColor(0xFFE0E0E0);
+        fallback.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f); fallback.setTypeface(null, android.graphics.Typeface.BOLD);
         fallback.setGravity(Gravity.CENTER);
         fallback.setPadding(UiKit.dp(c, 4), UiKit.dp(c, 4), UiKit.dp(c, 4), UiKit.dp(c, 4));
         fallback.setMaxLines(4);
