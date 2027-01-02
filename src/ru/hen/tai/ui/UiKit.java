@@ -92,18 +92,40 @@ public class UiKit {
     }
     public static void toast(Context ctx, String msg) { android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show(); }
     public static void showLongToast(final Context ctx, final String msg, final int durationMs) {
-        final android.widget.Toast t = android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG);
-        t.show();
-        final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
-        final long end = android.os.SystemClock.uptimeMillis() + durationMs;
-        h.postDelayed(new Runnable() {
-            @Override public void run() {
-                if (android.os.SystemClock.uptimeMillis() < end) {
-                    t.show();
-                    h.postDelayed(this, 2500L);
-                }
+        final android.app.Activity act = (ctx instanceof android.app.Activity) ? (android.app.Activity) ctx : null;
+        final android.view.ViewGroup decor = (act != null && act.getWindow() != null) ? (android.view.ViewGroup) act.getWindow().getDecorView() : null;
+        if (decor == null) {
+            android.widget.Toast.makeText(ctx.getApplicationContext(), msg, android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        final android.widget.LinearLayout banner = new android.widget.LinearLayout(ctx);
+        banner.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        banner.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        banner.setBackground(boxBg(0xF21C1C22, ThemeManager.get().accent, dp(ctx, 1.2f), dp(ctx, 12)));
+        int p = dp(ctx, 14);
+        banner.setPadding(p, dp(ctx, 11), p, dp(ctx, 11));
+        android.widget.TextView tv = bodyText(ctx, msg);
+        tv.setTextColor(Color.WHITE);
+        tv.setTextSize(13.5f);
+        banner.addView(tv, new android.widget.LinearLayout.LayoutParams(0, -2, 1f));
+
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM);
+        int m = dp(ctx, 12);
+        lp.setMargins(m, 0, m, m + getBottomInset(ctx));
+        banner.setAlpha(0f);
+        banner.setTranslationY(dp(ctx, 20));
+        decor.addView(banner, lp);
+        banner.animate().alpha(1f).translationY(0f).setDuration(220).start();
+
+        final Runnable dismiss = () -> {
+            if (banner.getParent() == decor) {
+                banner.animate().alpha(0f).translationY(dp(ctx, 16)).setDuration(220).withEndAction(() -> {
+                    if (banner.getParent() == decor) decor.removeView(banner);
+                }).start();
             }
-        }, 2500L);
+        };
+        banner.setOnClickListener(v -> dismiss.run());
+        banner.postDelayed(dismiss, durationMs);
     }
     public static void showMenuAtTouch(android.widget.PopupWindow pw, View menu, View root, float rawX, float rawY) {
         menu.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
@@ -572,7 +594,7 @@ public class UiKit {
     }
 
     public static void attachPressAnim(final View v) {
-        if (v == null || Boolean.TRUE.equals(v.getTag(0x7f090001))) return;
+        if (v == null || Boolean.TRUE.equals(v.getTag(0x7f090001)) || v.getTag(0x7f090002) != null || v.getTag(0x7f090002) != null || v.getTag(0x7f090002) != null) return;
         v.setTag(0x7f090001, Boolean.TRUE);
         v.setOnTouchListener((view, ev) -> {
             int a = ev.getActionMasked();

@@ -77,13 +77,14 @@ public class AlbumScreen {
         };
     }
     public void openStandaloneReader() {
+        if (act instanceof ru.hen.tai.ExternalViewActivity) { rtlMode = true; deck.setSwipeCheck(() -> !rtlMode && (zoomBox == null || !zoomBox.isZoomed())); }
         if (albumPath != null) {
             File target = new File(albumPath);
             if (target.isFile() && target.getName().toLowerCase().endsWith(".cbz")) loadCbz(target);
             else loadFiles(target, false);
         }
         Collections.sort(pages, (x, y) -> x.sortKey.compareToIgnoreCase(y.sortKey));
-        if (Build.VERSION.SDK_INT < 31) {
+        if (Build.VERSION.SDK_INT < 31 && !(act instanceof ru.hen.tai.ExternalViewActivity)) {
             gridRoot = new FrameLayout(act);
             initAvifDecoder();
             deck.addView(gridRoot, 0, new FrameLayout.LayoutParams(1, 1));
@@ -224,7 +225,7 @@ public class AlbumScreen {
 
         UiKit.TablerIconView backIc = new UiKit.TablerIconView(act, UiKit.TablerIconView.BACK);
         backIc.setState(Color.WHITE, false, false);
-        backIc.setOnClickListener(v -> deck.pop(true));
+        backIc.setOnClickListener(v -> { if (act instanceof ru.hen.tai.ExternalViewActivity) ((ru.hen.tai.ExternalViewActivity) act).closeTask(); else deck.pop(true); });
         backIc.setOnLongClickListener(v -> { UiKit.softVibrate(act); UiKit.toast(act, "Назад к страницам"); return true; });
         gridHeader.addView(backIc, new LinearLayout.LayoutParams(UiKit.dp(act, 36), UiKit.dp(act, 36)));
 
@@ -302,7 +303,7 @@ public class AlbumScreen {
         readerHeader.setBackgroundColor(ThemeManager.get().panelBg);
         readerHeader.setPadding(UiKit.dp(act, 8), topIn, UiKit.dp(act, 8), 0);
         UiKit.TablerIconView backIc = new UiKit.TablerIconView(act, UiKit.TablerIconView.BACK);
-        backIc.setState(Color.WHITE, false, false); backIc.setOnClickListener(v -> deck.pop(true));
+        backIc.setState(Color.WHITE, false, false); backIc.setOnClickListener(v -> { if (act instanceof ru.hen.tai.ExternalViewActivity) ((ru.hen.tai.ExternalViewActivity) act).closeTask(); else deck.pop(true); });
         readerHeader.addView(backIc, new LinearLayout.LayoutParams(UiKit.dp(act, 36), UiKit.dp(act, 36)));
         TextView title = new TextView(act); title.setText(folderTitle); title.setTextColor(Color.WHITE);
         title.setTextSize(14f); title.setSingleLine(true); title.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -321,7 +322,8 @@ public class AlbumScreen {
         modeIc = new UiKit.TablerIconView(act, UiKit.TablerIconView.READ_MODE); modeIc.setPadding(padIc, padIc, padIc, padIc);
         modeIc.setState(rtlMode ? ThemeManager.get().accent : 0xFFDDDDDD, false, false);
         modeIc.setOnLongClickListener(v -> { UiKit.softVibrate(act); UiKit.toast(act, "Режим чтения: Вебтун / Постранично"); return true; });
-        modeIc.setOnClickListener(v -> { modeIc.playAnim(); rtlMode = !rtlMode; act.getSharedPreferences("ComicPrefs", Context.MODE_PRIVATE).edit().putBoolean("rtl_page_mode", rtlMode).apply(); modeIc.setState(rtlMode ? ThemeManager.get().accent : 0xFFDDDDDD, false, false); rotIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE); if (trashIc != null) trashIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE); if (infoIc != null) infoIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE); applyReaderMode(curPage); });
+        modeIc.setOnClickListener(v -> { modeIc.playAnim(); rtlMode = !rtlMode; act.getSharedPreferences("ComicPrefs", Context.MODE_PRIVATE).edit().putBoolean("rtl_page_mode", rtlMode).apply(); modeIc.setState(rtlMode ? ThemeManager.get().accent : 0xFFDDDDDD, false, false); rotIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE); if (trashIc != null) trashIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE); if (infoIc != null) infoIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE); if (act instanceof ru.hen.tai.ExternalViewActivity) deck.setSwipeCheck(() -> !rtlMode && (zoomBox == null || !zoomBox.isZoomed()));
+        applyReaderMode(curPage); });
         readerHeader.addView(modeIc, new LinearLayout.LayoutParams(bsz, bsz));
         rotIc = new UiKit.TablerIconView(act, UiKit.TablerIconView.ROTATE); rotIc.setPadding(padIc, padIc, padIc, padIc);
         rotIc.setState(0xFFDDDDDD, false, false); rotIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE); if (trashIc != null) trashIc.setVisibility(rtlMode ? View.VISIBLE : View.GONE);
@@ -380,7 +382,8 @@ public class AlbumScreen {
         });
         UiKit.applyGlobalPressAnim(readerRoot);
         readerOpened = true;
-        deck.push(readerRoot, animate); applyReaderMode(curPage);
+        deck.push(readerRoot, animate); if (act instanceof ru.hen.tai.ExternalViewActivity) deck.setSwipeCheck(() -> !rtlMode && (zoomBox == null || !zoomBox.isZoomed()));
+        applyReaderMode(curPage);
     }
     public static void clearStickyBright(Activity act) {
         stickyBright = false;
@@ -592,7 +595,7 @@ public class AlbumScreen {
                         dragV = false; float h = Math.max(1f, readerRoot.getHeight());
                         if (ac == MotionEvent.ACTION_UP && Math.abs(dy) > h * 0.16f) {
                             if (readerBgLayer != null) readerBgLayer.animate().alpha(0f).setDuration(120).start();
-                            rtlPageBox.animate().translationY(dy > 0 ? h : -h).alpha(0f).setDuration(130).withEndAction(() -> deck.pop(false)).start();
+                            rtlPageBox.animate().translationY(dy > 0 ? h : -h).alpha(0f).setDuration(130).withEndAction(() -> { if (act instanceof ru.hen.tai.ExternalViewActivity) ((ru.hen.tai.ExternalViewActivity) act).closeTask(); else deck.pop(false); }).start();
                         } else {
                             if (readerBgLayer != null) readerBgLayer.animate().alpha(1f).setDuration(150).start();
                             rtlPageBox.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(150).withEndAction(() -> { if (gridRoot != null) gridRoot.setVisibility(View.GONE); }).start();

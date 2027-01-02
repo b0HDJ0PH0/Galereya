@@ -6,9 +6,11 @@ import android.graphics.*;
 import android.os.*;
 import android.view.*;
 import android.widget.FrameLayout;
-import java.util.Random;
+import java.text.SimpleDateFormat;
+import java.util.*;
 
 public class CatPeekManager {
+    private static final List<String> LOGS = Collections.synchronizedList(new ArrayList<>());
     private final Activity act;
     private final FrameLayout host;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -16,30 +18,57 @@ public class CatPeekManager {
     private boolean running = false;
     private PeekHeadView activeHead;
 
+    public static void logEvent(Context ctx, String msg) {
+        String ts = new SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(new Date());
+        SharedPreferences sp = ctx.getSharedPreferences("ComicPrefs", Context.MODE_PRIVATE);
+        long acc = sp.getLong("cat_usage_ms", 0L);
+        boolean dbg = sp.getBoolean("debug_cat_30s", false);
+        LOGS.add(ts + " | acc=" + (acc / 1000) + "s | dbg10s=" + dbg + " | " + msg);
+        if (LOGS.size() > 60) LOGS.remove(0);
+    }
+
+    public static String getDumpLog(Context ctx) {
+        SharedPreferences sp = ctx.getSharedPreferences("ComicPrefs", Context.MODE_PRIVATE);
+        StringBuilder sb = new StringBuilder();
+        sb.append("CURRENT: acc=").append(sp.getLong("cat_usage_ms", 0L)).append("ms, dbg10s=").append(sp.getBoolean("debug_cat_30s", false)).append("\n");
+        synchronized (LOGS) {
+            for (String s : LOGS) sb.append(s).append("\n");
+        }
+        return sb.toString();
+    }
+
     public CatPeekManager(Activity act, FrameLayout host) {
         this.act = act;
         this.host = host;
+        SharedPreferences spInit = act.getSharedPreferences("ComicPrefs", Context.MODE_PRIVATE);
+        if (!spInit.getBoolean("cat_timer_clean_v1", false)) {
+            spInit.edit().putLong("cat_usage_ms", 0L).putBoolean("cat_timer_clean_v1", true).commit();
+        }
+        logEvent(act, "init");
     }
 
     public void onResume() {
+        if (running) return;
         running = true;
         lastTickMs = SystemClock.uptimeMillis();
+        logEvent(act, "onResume");
         ui.removeCallbacks(ticker);
         ui.postDelayed(ticker, 1500L);
     }
 
     public void onPause() {
-        flushElapsed();
+        flushElapsed("onPause");
         running = false;
         ui.removeCallbacks(ticker);
     }
 
-    private void flushElapsed() {
+    private void flushElapsed(String reason) {
         long now = SystemClock.uptimeMillis();
         if (running && lastTickMs > 0L) {
             long delta = Math.max(0L, Math.min(5000L, now - lastTickMs));
             SharedPreferences sp = act.getSharedPreferences("ComicPrefs", Context.MODE_PRIVATE);
-            sp.edit().putLong("cat_usage_ms", sp.getLong("cat_usage_ms", 0L) + delta).apply();
+            long next = sp.getLong("cat_usage_ms", 0L) + delta;
+            sp.edit().putLong("cat_usage_ms", next).commit();
         }
         lastTickMs = now;
     }
@@ -47,13 +76,14 @@ public class CatPeekManager {
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
             if (!running) return;
-            flushElapsed();
+            flushElapsed("tick");
             SharedPreferences sp = act.getSharedPreferences("ComicPrefs", Context.MODE_PRIVATE);
-            boolean test30s = sp.getBoolean("debug_cat_30s", false);
-            long interval = test30s ? 10_000L : 3_600_000L; // 30 сек в тесте или 1 час в обычном режиме
+            boolean test10s = sp.getBoolean("debug_cat_30s", false);
+            long interval = test10s ? 10_000L : 3_600_000L;
             long acc = sp.getLong("cat_usage_ms", 0L);
             if (acc >= interval && activeHead == null) {
-                sp.edit().putLong("cat_usage_ms", 0L).apply();
+                logEvent(act, "TRIGGER! acc=" + acc + " >= " + interval);
+                sp.edit().putLong("cat_usage_ms", 0L).commit();
                 triggerPeekNow();
             }
             ui.postDelayed(this, 1500L);
@@ -78,7 +108,7 @@ public class CatPeekManager {
         private final int edge;
         private final float edgeRatio;
         private final long startMs = SystemClock.uptimeMillis();
-        private final long durMs = 3400L;
+        private final long durMs = 3600L;
         private float hitX = -1f, hitY = -1f, hitR = 0f;
         private boolean caught = false;
 
@@ -97,7 +127,7 @@ public class CatPeekManager {
                     UiKit.softVibrate(getContext());
                     CatFacts.addTap(getContext());
                     String fact = CatFacts.unlockRandomFact(getContext());
-                    UiKit.showLongToast(getContext(), "🐱 " + fact, 7000);
+                    UiKit.showLongToast(getContext(), "🐱 " + fact, 15000);
                     postDelayed(onFinish, 180);
                     return true;
                 }
@@ -112,7 +142,7 @@ public class CatPeekManager {
             if (el >= durMs) { post(onFinish); return; }
             float t = el / (float) durMs;
             float basePeek = (t < 0.22f) ? ease(t / 0.22f) : ((t > 0.78f) ? ease((1f - t) / 0.22f) : 1f);
-            float peek = basePeek * 0.50f; // Вылазит ровно одна мордочка (половина высоты)
+            float peek = basePeek * 0.50f;
             float s = (w * 0.24f) / 671.2f;
             float headH = 993.1f * s;
             float offset = (1f - peek) * (headH + 12f * s);

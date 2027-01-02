@@ -41,11 +41,19 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
     private CatScanOverlay catOverlay;
     private CatPeekManager catPeek;
     private AlbumScreen activeAlbum;
-    private ExternalViewerScreen extViewer;
     private long lastBackPressMs = 0L;
 
     @Override protected void onCreate(Bundle b) {
-        super.onCreate(b); Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+        super.onCreate(b);
+        if (getIntent() != null && Intent.ACTION_VIEW.equals(getIntent().getAction()) && getIntent().getData() != null) {
+            Intent fwd = new Intent(this, ExternalViewActivity.class);
+            fwd.setData(getIntent().getData());
+            fwd.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(fwd);
+            finish();
+            overridePendingTransition(0, 0);
+            return;
+        } Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
             java.io.StringWriter sw = new java.io.StringWriter();
             e.printStackTrace(new java.io.PrintWriter(sw));
             Intent it = new Intent(this, CrashActivity.class);
@@ -128,7 +136,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
 
         LinearLayout row1 = new LinearLayout(this); row1.setGravity(Gravity.CENTER_VERTICAL);
         FrameLayout searchWrap = new FrameLayout(this);
-        albumSearch = makeSearchInput("Поиск папок...", UiKit.dp(this, 54));
+        albumSearch = makeSearchInput("Поиск папок...", UiKit.dp(this, 54)); makeTapOnlySearch(albumSearch);
         searchWrap.addView(albumSearch, new FrameLayout.LayoutParams(-1, -2));
 
         clearAlbumBtn = new TextView(this); clearAlbumBtn.setText("✕"); clearAlbumBtn.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 8), UiKit.dp(this, 10), UiKit.dp(this, 8)); clearAlbumBtn.setTextColor(0xFF888888);
@@ -170,6 +178,8 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         favFilterBtn.setOnClickListener(v -> { favOnly = !favOnly; updateFilterBtns();
         mainGrid.getViewTreeObserver().addOnScrollChangedListener(this::clearSearchFocus);
         pathScroll.getViewTreeObserver().addOnScrollChangedListener(this::clearSearchFocus);
+        mainGrid.getViewTreeObserver().addOnScrollChangedListener(this::clearSearchFocus);
+        pathScroll.getViewTreeObserver().addOnScrollChangedListener(this::clearSearchFocus);
         filterAndRender(); });
         row1.addView(favFilterBtn, marginLeft(p5));
 
@@ -188,6 +198,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
             getSharedPreferences("ComicPrefs", MODE_PRIVATE).edit().putBoolean("debug_unlocked", true).apply();
             UiKit.toast(this, "Меню Дебаг разблокировано в Настройках");
         };
+        setBtn.setTag(0x7f090002, Boolean.TRUE);
         setBtn.setOnTouchListener((v, ev) -> {
             int ac = ev.getActionMasked();
             if (ac == MotionEvent.ACTION_DOWN) v.postDelayed(unlockDebug, 2000L);
@@ -205,7 +216,7 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         chipsBox = new CatalogModals.FlowLayout(this);
         tagBoxWrap.addView(chipsBox, new LinearLayout.LayoutParams(-2, -2));
 
-        tagSearch = new EditText(this); tagSearch.setHint("Поиск тегов..."); tagSearch.setHintTextColor(0xFF777777);
+        tagSearch = new EditText(this); makeTapOnlySearch(tagSearch); tagSearch.setHint("Поиск тегов..."); tagSearch.setHintTextColor(0xFF777777);
         tagSearch.setTextColor(Color.WHITE); tagSearch.setTextSize(13f); tagSearch.setSingleLine(true); tagSearch.setBackground(null);
         tagSearch.setPadding(UiKit.dp(this, 4), UiKit.dp(this, 4), UiKit.dp(this, 4), UiKit.dp(this, 4));
         tagSearch.setOnFocusChangeListener((v, f) -> tagBoxWrap.setBackground(UiKit.boxBg(0xFF1E1E1E, f ? 0xA6FFD54F : 0xFF333333, 1, UiKit.dp(this, 6))));
@@ -273,13 +284,13 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         topPanel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> layoutSync.run());
 
         mainGrid.getViewTreeObserver().addOnScrollChangedListener(() -> {
-            if (mainGrid.getVisibility() != View.VISIBLE) return;
+            if (mainGrid.getVisibility() != View.VISIBLE) return; clearSearchFocus();
             int h = topPanel.getHeight(); if (h <= 0) return;
             if (mainGrid.getCount() == 0) topPanel.setTranslationY(0f);
             else if (mainGrid.getFirstVisiblePosition() > 0 || mainGrid.getChildCount() == 0) topPanel.setTranslationY(-h - 4);
             else topPanel.setTranslationY(Math.min(0, mainGrid.getChildAt(0).getTop() - (h + 2)));
         });
-        pathScroll.getViewTreeObserver().addOnScrollChangedListener(() -> { if (pathScroll.getVisibility() == View.VISIBLE) topPanel.setTranslationY(-pathScroll.getScrollY()); });
+        pathScroll.getViewTreeObserver().addOnScrollChangedListener(() -> { if (pathScroll.getVisibility() == View.VISIBLE) { clearSearchFocus(); topPanel.setTranslationY(-pathScroll.getScrollY()); } });
 
         updateFilterBtns();
         int topH1 = UiKit.dp(this, 195) + UiKit.getTopInset(this);
@@ -636,37 +647,19 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
             if (mainGrid != null) mainGrid.setNumColumns(cols);
             if (mainAdapter != null) mainAdapter.setCols(cols);
             if ("path".equals(curSort) || (favOnly && "group_fav".equals(favSort))) filterAndRender();
-            if (activeSubAdapter != null) activeSubAdapter.setCols(activeSubCols()); if (extViewer != null) extViewer.onConfigChanged();
-            if (activeAlbum != null) activeAlbum.onConfigChanged();
+            if (activeSubAdapter != null) activeSubAdapter.setCols(activeSubCols()); if (activeAlbum != null) activeAlbum.onConfigChanged();
         }, 60);
     }
 
     @Override protected void onStop() { super.onStop(); AlbumScreen.clearStickyBright(this); }
     @Override public void onBackPressed() {
-        if (isExternalView) {
-            if (extViewer != null) extViewer.closeViewer();
-            else { finish(); overridePendingTransition(0, 0); }
-            return;
-        }
+        if (isExternalView) { finish(); overridePendingTransition(0, 0); return; }
         if (deck.pop(true)) return;
         long now = android.os.SystemClock.uptimeMillis();
         if (now - lastBackPressMs < 2000L) super.onBackPressed();
         else { lastBackPressMs = now; Toast.makeText(this, "Нажмите ещё раз для выхода", Toast.LENGTH_SHORT).show(); }
     }
-    private boolean handleExternalViewIntent() {
-        if (Intent.ACTION_VIEW.equals(getIntent().getAction()) && getIntent().getData() != null) {
-            File f = resolveUriFile(getIntent().getData());
-            if (f != null && f.exists() && f.isFile()) {
-                isExternalView = true;
-                deck.setSwipeCheck(() -> false);
-                extViewer = new ExternalViewerScreen(this, f);
-                deck.push(extViewer.getView(), false);
-                extViewer.start();
-                return true;
-            }
-        }
-        return false;
-    }
+    
     private File resolveUriFile(android.net.Uri u) {
         try {
             if ("file".equalsIgnoreCase(u.getScheme()) && u.getPath() != null) return new File(u.getPath());
@@ -706,16 +699,33 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         int p = UiKit.dp(this, 6), sz = UiKit.dp(this, 16); f.setPadding(p, p, p, p); f.addView(ic, new FrameLayout.LayoutParams(sz, sz, Gravity.CENTER)); return f;
     }
     private LinearLayout.LayoutParams marginLeft(int m) { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2); lp.leftMargin = m; return lp; }
+        
+
         private void clearSearchFocus() {
-        android.view.View cur = getCurrentFocus();
-        if (cur != null) cur.clearFocus();
-        android.view.View decor = getWindow() != null ? getWindow().getDecorView() : null;
-        if (decor != null) {
-            decor.setFocusableInTouchMode(true);
-            decor.requestFocus();
-            android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-            if (imm != null) imm.hideSoftInputFromWindow(decor.getWindowToken(), 0);
+        android.view.View[] fields = {albumSearch, tagSearch, getCurrentFocus()};
+        android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        for (android.view.View f : fields) {
+            if (f instanceof android.widget.EditText) {
+                if (f.hasFocus()) f.clearFocus();
+                f.setFocusable(false);
+                f.setFocusableInTouchMode(false);
+                if (imm != null) imm.hideSoftInputFromWindow(f.getWindowToken(), 0);
+            }
         }
+    }
+
+    private void makeTapOnlySearch(final android.widget.EditText et) { et.setTag(0x7f090002, Boolean.TRUE); et.setFocusable(false);
+        et.setFocusableInTouchMode(false);
+        et.setOnTouchListener((v, ev) -> {
+            if (ev.getActionMasked() == MotionEvent.ACTION_UP) {
+                v.setFocusable(true);
+                v.setFocusableInTouchMode(true);
+                v.requestFocus();
+                android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                if (imm != null) imm.showSoftInput(v, 0);
+            }
+            return false;
+        });
     }
 
     private void updateFilterBtns() {

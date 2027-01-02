@@ -642,6 +642,16 @@ public class CatalogModals {
         hLp.bottomMargin = UiKit.dp(ctx, 8);
         box.addView(bHide, hLp);
 
+        TextView bLog = UiKit.button(ctx, "Лог таймера кота (скопировать)", 1);
+        bLog.setOnClickListener(v -> {
+            String dump = CatPeekManager.getDumpLog(ctx);
+            ((android.content.ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("cat_log", dump));
+            UiKit.showConfirmDialog(ctx, "Лог таймера кота (скопирован)", dump, "ОК", false, null);
+        });
+        LinearLayout.LayoutParams lLp = new LinearLayout.LayoutParams(-1, -2);
+        lLp.bottomMargin = UiKit.dp(ctx, 8);
+        box.addView(bLog, lLp);
+
         TextView bClose = UiKit.button(ctx, "Закрыть", 2);
         bClose.setOnClickListener(v -> dlg.dismiss());
         box.addView(bClose);

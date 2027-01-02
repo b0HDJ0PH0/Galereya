@@ -1,41 +1,52 @@
 package ru.hen.tai;
 
 import android.app.Activity;
-import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.*;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.*;
 import android.provider.MediaStore;
 import android.view.*;
 import java.io.*;
-import ru.hen.tai.screens.ExternalViewerScreen;
+import java.util.HashSet;
+import ru.hen.tai.data.ComicRepo;
+import ru.hen.tai.screens.AlbumScreen;
 import ru.hen.tai.ui.*;
 
 public class ExternalViewActivity extends Activity {
-    private ExternalViewerScreen viewer;
+    private SwipeDeckView deck;
+    private AlbumScreen albumScreen;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         ThemeManager.init(this);
         UiKit.applyColorMode(this);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
-        getWindow().setFormat(android.graphics.PixelFormat.TRANSLUCENT);
-        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        getWindow().setFormat(PixelFormat.TRANSLUCENT);
+        getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
 
         File f = resolveUriFile(getIntent() != null ? getIntent().getData() : null);
-        if (f == null || !f.exists() || !f.isFile()) {
+        if (f == null || !f.exists() || !f.isFile() || f.getParentFile() == null) {
             UiKit.toast(this, "Не удалось открыть файл");
             closeTask();
             return;
         }
-        viewer = new ExternalViewerScreen(this, f);
-        setContentView(viewer.getView());
-        viewer.start();
+
+        deck = new SwipeDeckView(this);
+        deck.setBackgroundColor(Color.TRANSPARENT);
+        deck.setSwipeCheck(() -> true);
+        deck.setOnPopListener(() -> closeTask());
+        setContentView(deck);
+
+        File par = f.getParentFile();
+        ComicRepo repo = new ComicRepo(this);
+        albumScreen = new AlbumScreen(this, repo, deck, par.getAbsolutePath(), par.getName(), f.getName(), new HashSet<>(), null);
+        albumScreen.openStandaloneReader();
     }
 
     public void closeTask() {
-        if (viewer != null) { viewer.cleanup(); viewer = null; }
+        if (albumScreen != null) { albumScreen.cleanup(); albumScreen = null; }
         if (Build.VERSION.SDK_INT >= 21) finishAndRemoveTask();
         else finish();
         overridePendingTransition(0, 0);
@@ -43,14 +54,13 @@ public class ExternalViewActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (viewer != null) viewer.closeViewer();
-        else closeTask();
+        closeTask();
     }
 
     @Override
     public void onConfigurationChanged(android.content.res.Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        if (viewer != null) viewer.onConfigChanged();
+        if (albumScreen != null) albumScreen.onConfigChanged();
     }
 
     private File resolveUriFile(Uri uri) {
