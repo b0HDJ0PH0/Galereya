@@ -36,8 +36,8 @@ public class CatPeekManager {
 
     private void flushElapsed() {
         long now = SystemClock.uptimeMillis();
-        if (lastTickMs > 0L) {
-            long delta = Math.max(0L, Math.min(60000L, now - lastTickMs));
+        if (running && lastTickMs > 0L) {
+            long delta = Math.max(0L, Math.min(5000L, now - lastTickMs));
             SharedPreferences sp = act.getSharedPreferences("ComicPrefs", Context.MODE_PRIVATE);
             sp.edit().putLong("cat_usage_ms", sp.getLong("cat_usage_ms", 0L) + delta).apply();
         }

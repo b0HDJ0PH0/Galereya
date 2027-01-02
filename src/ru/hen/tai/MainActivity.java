@@ -103,7 +103,6 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
                 activeSubGroup = null; activeSubChildren = null; activeSubAdapter = null;
             }
         });
-        if (handleExternalViewIntent()) { setContentView(deck); return; }
         deck.push(buildMainScreen(), false);
         catPeek = new CatPeekManager(this, deck);
         catPeek.onResume();
@@ -169,6 +168,8 @@ public class MainActivity extends Activity implements CatalogModals.Callbacks {
         favIcon = new UiKit.TablerIconView(this, UiKit.TablerIconView.HEART);
         favFilterBtn = iconButton(favIcon);
         favFilterBtn.setOnClickListener(v -> { favOnly = !favOnly; updateFilterBtns();
+        mainGrid.getViewTreeObserver().addOnScrollChangedListener(this::clearSearchFocus);
+        pathScroll.getViewTreeObserver().addOnScrollChangedListener(this::clearSearchFocus);
         filterAndRender(); });
         row1.addView(favFilterBtn, marginLeft(p5));
 

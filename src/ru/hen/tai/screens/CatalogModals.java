@@ -608,7 +608,7 @@ public class CatalogModals {
         MorphIconSwitch swCat = new MorphIconSwitch(ctx);
         swCat.setChecked(sp.getBoolean("debug_cat_30s", false));
         swCat.setOnCheckedChangeListener((v, ch) -> {
-            sp.edit().putBoolean("debug_cat_30s", ch).putLong("cat_usage_ms", ch ? 8500L : 0L).apply();
+            sp.edit().putBoolean("debug_cat_30s", ch).putLong("cat_usage_ms", ch ? 8500L : 0L).commit();
             UiKit.toast(ctx, ch ? "Тест включён: кот выглянет через ~2 сек и далее каждые 10 сек" : "Обычный режим (раз в 1 час)");
         });
         rowCat.addView(swCat, new LinearLayout.LayoutParams(UiKit.dp(ctx, 54), UiKit.dp(ctx, 28)));

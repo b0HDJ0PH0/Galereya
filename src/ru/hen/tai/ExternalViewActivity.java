@@ -20,7 +20,8 @@ public class ExternalViewActivity extends Activity {
         ThemeManager.init(this);
         UiKit.applyColorMode(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
-        getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        getWindow().setFormat(android.graphics.PixelFormat.TRANSLUCENT);
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
 
         File f = resolveUriFile(getIntent() != null ? getIntent().getData() : null);
         if (f == null || !f.exists() || !f.isFile()) {
